@@ -5,8 +5,9 @@ import { DirectionProvider } from "@/components/ui/direction"
 import { ToastProvider } from "@/components/ui/toast"
 
 export const metadata: Metadata = {
-  title: "اطلس ماساژ | مدیریت مرکز",
-  description: "داشبورد مدیریت نوبت‌ها، مشتریان، خدمات و متخصصان مرکز ماساژ",
+  title: "اطلس ماساژ | آرامش، تخصص و تجربه‌ای متفاوت",
+  description:
+    "مرکز تخصصی ماساژ در تهران؛ ماساژ درمانی، آرامش‌بخش و ورزشی با متخصص‌های حرفه‌ای.",
 }
 
 export default function RootLayout({

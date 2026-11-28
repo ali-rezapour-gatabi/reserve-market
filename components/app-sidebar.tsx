@@ -1,12 +1,17 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarClock, ContactRound, Menu, Sparkles, Users } from "lucide-react"
+import {
+  CalendarClock,
+  ContactRound,
+  Leaf,
+  Sparkles,
+  UserRound,
+  Users,
+} from "lucide-react"
 
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { normalizePanelPathname } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
 const NAV_ITEMS = [
@@ -30,91 +35,72 @@ const NAV_ITEMS = [
     label: "متخصص‌ها",
     icon: Users,
   },
+  {
+    href: "/account",
+    label: "حساب کاربری",
+    icon: UserRound,
+  },
 ]
 
-export function AppSidebar({ className }: { className?: string }) {
-  const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = useState(false)
-
-  const navigation = (mobile = false) => (
-    <nav aria-label="منوی اصلی" className="flex flex-col gap-1">
-      {NAV_ITEMS.map((item) => {
-        const isActive =
-          item.href === "/"
-            ? pathname === "/"
-            : pathname.startsWith(item.href)
-        const Icon = item.icon
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={isActive ? "page" : undefined}
-            onClick={() => mobile && setMobileOpen(false)}
-            className={cn(
-              "flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors outline-none",
-              "focus-visible:ring-2 focus-visible:ring-ring",
-              isActive
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-            )}
-          >
-            <Icon className="size-4.5 shrink-0" aria-hidden="true" />
-            <span>{item.label}</span>
-          </Link>
-        )
-      })}
-    </nav>
-  )
+export function AppSidebar({
+  className,
+  basePath = "",
+}: {
+  className?: string
+  basePath?: string
+}) {
+  const pathname = normalizePanelPathname(usePathname())
 
   return (
     <aside
-      className={cn("shrink-0 border-b border-border bg-card px-3 py-2 lg:border-b-0", className)}
+      className={cn(
+        "hidden shrink-0 border-e border-border bg-card px-3 py-4 lg:block",
+        className
+      )}
     >
-      <div className="flex items-center justify-between lg:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-sidebar-navigation"
-          onClick={() => setMobileOpen(true)}
-        >
-          <Menu className="size-4" aria-hidden="true" />
-          منو
-        </Button>
-        <span className="text-xs text-muted-foreground">دسترسی سریع به بخش‌ها</span>
-      </div>
-
-      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
-        <DialogContent
-          id="mobile-sidebar-navigation"
-          dir="rtl"
-          className="inset-y-0 start-0 top-0 flex h-dvh w-[min(18rem,85vw)] max-w-none translate-x-0 translate-y-0 flex-col items-stretch gap-5 rounded-none border-e p-4 sm:max-w-none rtl:translate-x-0"
-        >
-          <div className="flex items-center gap-3 border-b border-border pb-4">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <CalendarClock className="size-5" aria-hidden="true" />
-            </span>
-            <div>
-              <DialogTitle className="text-sm font-semibold">اطلس ماساژ</DialogTitle>
-              <p className="mt-1 text-xs text-muted-foreground">مدیریت مرکز</p>
-            </div>
-          </div>
-          {navigation(true)}
-        </DialogContent>
-      </Dialog>
-
-      <div className="hidden lg:block">
-        <div className="flex items-center gap-3 px-2 pb-3 mb-3 pt-2 border-b">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <CalendarClock className="size-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold tracking-tight">اطلس ماساژ</h2>
-          </div>
+      <div className="mb-3 flex items-center gap-3 border-b border-border px-2 pb-4 pt-2">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <Leaf className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold tracking-tight">
+            اطلس ماساژ
+          </h2>
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            پنل مدیریت مرکز
+          </p>
         </div>
-        {navigation()}
       </div>
+
+      <nav aria-label="منوی اصلی" className="flex flex-col gap-1">
+        {NAV_ITEMS.map((item) => {
+          const isActive =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(item.href)
+          const Icon = item.icon
+          const href =
+            item.href === "/" ? basePath || "/" : `${basePath}${item.href}`
+
+          return (
+            <Link
+              key={item.href}
+              href={href}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors outline-none",
+                "focus-visible:ring-2 focus-visible:ring-ring",
+                isActive
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              )}
+            >
+              <Icon className="size-4.5 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          )
+        })}
+      </nav>
     </aside>
   )
 }

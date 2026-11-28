@@ -2,6 +2,9 @@ import Database from "better-sqlite3"
 import fs from "node:fs"
 import path from "node:path"
 
+import { isValidPhone, normalizePhone } from "@/lib/phone"
+import { hashPassword } from "@/lib/server/password"
+
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
 
@@ -74,6 +77,32 @@ CREATE INDEX IF NOT EXISTS idx_appointments_start_at
 
 CREATE INDEX IF NOT EXISTS idx_appointments_slug
   ON appointments (slug);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  full_name TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'staff')),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_token_hash
+  ON sessions (token_hash);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
+  ON sessions (expires_at);
 `
 
 type GlobalWithDatabase = typeof globalThis & {
@@ -98,10 +127,36 @@ export function getDatabase() {
   database.pragma("foreign_keys = ON")
   database.exec(SCHEMA)
   migrateLegacyDatabase(database)
+  seedAdminUser(database)
 
   globalForDatabase.__massageDatabase = database
 
   return database
+}
+
+function seedAdminUser(database: Database.Database) {
+  const row = database
+    .prepare("SELECT COUNT(*) AS count FROM users")
+    .get() as { count: number }
+
+  if (row.count > 0) {
+    return
+  }
+
+  const configuredPhone = normalizePhone(process.env.ADMIN_PHONE ?? "")
+  const configuredPassword = process.env.ADMIN_PASSWORD ?? ""
+  const phone = isValidPhone(configuredPhone)
+    ? configuredPhone
+    : "09120000000"
+  const password =
+    configuredPassword.length >= 4 ? configuredPassword : "admin1234"
+  const fullName = process.env.ADMIN_NAME ?? "مدیر مرکز"
+
+  database
+    .prepare(
+      "INSERT INTO users (full_name, phone, password_hash, role) VALUES (?, ?, ?, 'admin')"
+    )
+    .run(fullName, phone, hashPassword(password))
 }
 
 function migrateLegacyDatabase(database: Database.Database) {

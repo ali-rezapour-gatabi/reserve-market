@@ -1,26 +1,99 @@
 "use client"
 
-import React from "react"
-import { CalendarDays, Leaf } from "lucide-react"
-import { formatNumericDate } from "@/lib/jalali"
+import React, { useState } from "react"
+import {
+  CalendarDays,
+  Leaf,
+  LoaderCircle,
+  LogOut,
+  UserRound,
+} from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
+import { formatNumericDate, toFaDigits } from "@/lib/jalali"
 import { weekdayName } from "@/lib/schedule"
 import { useLocalDay } from "@/lib/use-local-day"
 
-const Header: React.FC = () => {
+type HeaderUser = {
+  full_name: string
+  phone: string
+}
+
+const Header: React.FC<{ user: HeaderUser; loginPath: string }> = ({
+  user,
+  loginPath,
+}) => {
   const today = useLocalDay()
   const persianDate = `${weekdayName(today)}، ${formatNumericDate(today)}`
+  const [loading, setLoading] = useState(false)
+
+  async function logout() {
+    setLoading(true)
+
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" })
+      const payload = (await response.json().catch(() => null)) as
+        | { redirectTo?: string }
+        | null
+
+      window.location.assign(payload?.redirectTo ?? loginPath)
+    } catch {
+      setLoading(false)
+    }
+  }
 
   return (
-    <header className="flex min-h-16 items-center justify-between gap-3 border-b border-border bg-card px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
         <Leaf className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <span className="truncate font-medium text-foreground">اطلس ماساژ</span>
         <span aria-hidden="true">/</span>
         <span className="hidden truncate sm:inline">مدیریت هوشمند مرکز شما</span>
       </div>
-      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground sm:text-sm" dir="rtl">
-        <CalendarDays className="size-4 text-muted-foreground" aria-hidden="true" />
-        <span>{persianDate}</span>
+
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3" dir="rtl">
+        <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex sm:text-sm">
+          <CalendarDays
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span>{persianDate}</span>
+        </div>
+
+        <Separator
+          orientation="vertical"
+          className="hidden h-6 sm:block"
+          aria-hidden="true"
+        />
+
+        <div className="flex items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <UserRound className="size-4" aria-hidden="true" />
+          </span>
+          <div className="hidden min-w-0 sm:block">
+            <p className="truncate text-xs font-medium">{user.full_name}</p>
+            <p className="text-[10px] text-muted-foreground" dir="ltr">
+              {toFaDigits(user.phone)}
+            </p>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={logout}
+          disabled={loading}
+          aria-label="خروج از حساب"
+          title="خروج از حساب"
+        >
+          {loading ? (
+            <LoaderCircle className="size-4 animate-spin" />
+          ) : (
+            <LogOut className="size-4" />
+          )}
+        </Button>
       </div>
     </header>
   )

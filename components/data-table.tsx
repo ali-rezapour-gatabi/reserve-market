@@ -33,6 +33,7 @@ export type DataTableColumn<TData> = {
   align?: "start" | "center" | "end"
   className?: string
   headerClassName?: string
+  mobileSpan?: "full" | "half"
 }
 
 type DataTableProps<TData> = {
@@ -170,7 +171,117 @@ export function DataTable<TData>({
         </div>
       )}
 
-      <div className="rounded-md border border-border/70 bg-card shadow-sm shadow-foreground/[0.02]">
+      <div className="flex items-center gap-2 md:hidden">
+        <select
+          value={sortKey ?? ""}
+          onChange={(event) => {
+            setPage(0)
+            setSortKey(event.target.value || null)
+          }}
+          aria-label="مرتب‌سازی"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-border/70 bg-background px-3 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          <option value="">مرتب‌سازی پیش‌فرض</option>
+          {columns
+            .filter((column) => column.accessor && column.sortable !== false)
+            .map((column) => (
+              <option key={column.key} value={column.key}>
+                {typeof column.header === "string" ? column.header : column.key}
+              </option>
+            ))}
+        </select>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="outline"
+          onClick={() =>
+            setSortDir((previous) => (previous === "asc" ? "desc" : "asc"))
+          }
+          disabled={!sortKey}
+          aria-label={sortDir === "asc" ? "مرتب‌سازی نزولی" : "مرتب‌سازی صعودی"}
+        >
+          {sortDir === "asc" ? (
+            <ArrowUp className="size-4" />
+          ) : (
+            <ArrowDown className="size-4" />
+          )}
+        </Button>
+      </div>
+
+      <div className="space-y-3 md:hidden">
+        {paged.length === 0 ? (
+          <div className="rounded-2xl border border-border/70 bg-card p-6 text-center text-sm text-muted-foreground shadow-sm">
+            {emptyMessage}
+          </div>
+        ) : (
+          paged.map((row, index) => {
+            const rowId = getRowId(row, start + index)
+            const actions = columnMap.get("actions")
+
+            return (
+              <article
+                key={rowId}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault()
+                          onRowClick(row)
+                        }
+                      }
+                    : undefined
+                }
+                tabIndex={onRowClick ? 0 : undefined}
+                role={onRowClick ? "button" : undefined}
+                className={cn(
+                  "rounded-2xl border border-border/70 bg-card p-4 shadow-sm shadow-foreground/[0.02]",
+                  onRowClick &&
+                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  getRowClassName?.(row)
+                )}
+              >
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+                  {columns
+                    .filter((column) => column.key !== "actions")
+                    .map((column, columnIndex) => (
+                      <div
+                        key={column.key}
+                        className={cn(
+                          "min-w-0",
+                          (column.mobileSpan === "full" || columnIndex === 0) &&
+                            "col-span-2"
+                        )}
+                      >
+                        <dt className="text-[10px] text-muted-foreground">
+                          {column.header}
+                        </dt>
+                        <dd
+                          className={cn(
+                            "mt-1 text-sm leading-6",
+                            alignClass(column.align)
+                          )}
+                        >
+                          {column.cell
+                            ? column.cell(row)
+                            : String(column.accessor?.(row) ?? "")}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+
+                {actions ? (
+                  <div className="mt-3 border-t border-border/70 pt-3">
+                    {actions.cell ? actions.cell(row) : null}
+                  </div>
+                ) : null}
+              </article>
+            )
+          })
+        )}
+      </div>
+
+      <div className="hidden rounded-md border border-border/70 bg-card shadow-sm shadow-foreground/[0.02] md:block">
         <Table>
           <TableHeader>
             <TableRow>

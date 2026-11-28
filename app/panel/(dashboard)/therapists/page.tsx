@@ -110,6 +110,7 @@ export default function TherapistsPage() {
       key: "description",
       header: "توضیحات",
       accessor: (row) => row.description ?? "",
+      mobileSpan: "full",
       cell: (row) =>
         row.description ? (
           <span className="text-muted-foreground">{row.description}</span>
@@ -139,7 +140,7 @@ export default function TherapistsPage() {
       sortable: false,
       align: "start",
       cell: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
             size="xs"

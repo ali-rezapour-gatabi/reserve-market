@@ -1,4 +1,5 @@
 import * as repository from "@/lib/server/repository"
+import { getSession } from "@/lib/server/auth"
 
 export const runtime = "nodejs"
 
@@ -36,6 +37,15 @@ type ActionName = keyof typeof actions
 
 export async function POST(request: Request) {
   try {
+    const session = await getSession()
+
+    if (!session) {
+      return Response.json(
+        { error: "برای ادامه باید وارد حساب خود شوید." },
+        { status: 401 }
+      )
+    }
+
     const body = (await request.json()) as {
       action?: string
       args?: unknown[]
