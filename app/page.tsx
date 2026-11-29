@@ -1,21 +1,17 @@
 import {
   ArrowLeft,
-  CalendarCheck,
-  Check,
   Clock,
   Flower2,
   HeartHandshake,
   Leaf,
   MapPin,
   Phone,
-  ShieldCheck,
   Sparkles,
   Star,
   Waves,
 } from "lucide-react"
 
 import { InstagramIcon } from "@/components/instagram-icon"
-import { LandingBottomNav } from "@/components/landing/landing-bottom-nav"
 import { LandingHeader } from "@/components/landing/landing-header"
 import { buttonVariants } from "@/components/ui/button"
 import { site } from "@/lib/site"
