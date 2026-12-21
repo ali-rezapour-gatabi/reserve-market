@@ -1,3 +1,12 @@
+export type PanelRole = "admin" | "therapist"
+
+export type PanelSession = {
+  id: number
+  full_name: string
+  phone: string
+  role: PanelRole
+}
+
 export type AppointmentStatus =
   | "scheduled"
   | "completed"
@@ -11,6 +20,7 @@ export type Customer = {
   notes: string | null
   referral: string | null
   updated_at: string
+  therapist_id: number | null
 }
 
 export type CustomerInput = {
@@ -23,6 +33,7 @@ export type CustomerListRow = Customer & {
   total_sessions: number
   completed_sessions: number
   last_session_at: string | null
+  therapist_name: string | null
 }
 
 export type Service = {
@@ -32,6 +43,8 @@ export type Service = {
   duration_minutes: number
   price: number
   is_active: number
+  therapist_id: number | null
+  therapist_name?: string | null
 }
 
 export type Therapist = {
@@ -40,6 +53,8 @@ export type Therapist = {
   specialty: string | null
   phone: string | null
   description: string | null
+  role: PanelRole
+  has_password: number
   is_active: number
 }
 
@@ -48,6 +63,7 @@ export type ServiceInput = {
   description: string
   duration_minutes: number
   price: number
+  therapist_id?: number | null
 }
 
 export type TherapistInput = {
@@ -55,6 +71,8 @@ export type TherapistInput = {
   specialty: string
   phone: string
   description: string
+  password?: string
+  role?: PanelRole
 }
 
 export type SessionRange = {

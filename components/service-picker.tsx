@@ -1,39 +1,39 @@
-"use client"
+"use client";
 
-import { Check, Clock, Wallet } from "lucide-react"
+import { Check, Clock, Wallet } from "lucide-react";
 
-import { toFa } from "@/lib/jalali"
-import type { Service } from "@/lib/repositories"
-import { cn } from "@/lib/utils"
+import { toFa } from "@/lib/jalali";
+import type { Service } from "@/lib/repositories";
+import { cn } from "@/lib/utils";
 
-export const DEFAULT_SESSION_MINUTES = 60
+export const DEFAULT_SESSION_MINUTES = 60;
 
 export type ServiceSummary = {
-  services: Service[]
-  durationMinutes: number
-  totalPrice: number
-}
+  services: Service[];
+  durationMinutes: number;
+  totalPrice: number;
+};
 
 export function summarizeServices(
   services: Service[],
-  selectedIds: number[]
+  selectedIds: number[],
 ): ServiceSummary {
-  const picked = services.filter((item) => selectedIds.includes(item.id))
-  const duration = picked.reduce((sum, item) => sum + item.duration_minutes, 0)
+  const picked = services.filter((item) => selectedIds.includes(item.id));
+  const duration = picked.reduce((sum, item) => sum + item.duration_minutes, 0);
 
   return {
     services: picked,
     durationMinutes: picked.length > 0 ? duration : DEFAULT_SESSION_MINUTES,
     totalPrice: picked.reduce((sum, item) => sum + item.price, 0),
-  }
+  };
 }
 
 type ServicePickerProps = {
-  services: Service[]
-  selectedIds: number[]
-  onToggle: (id: number) => void
-  onClear: () => void
-}
+  services: Service[];
+  selectedIds: number[];
+  onToggle: (id: number) => void;
+  onClear: () => void;
+};
 
 export function ServicePicker({
   services,
@@ -43,10 +43,10 @@ export function ServicePicker({
 }: ServicePickerProps) {
   if (services.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+      <p className="rounded-lg border border-dashed p-3 text-xs text-center text-muted-foreground bg-red-400/30">
         هنوز خدمتی ثبت نشده است؛ نوبت بدون خدمت و با مدت پیش‌فرض ثبت می‌شود.
       </p>
-    )
+    );
   }
 
   return (
@@ -54,7 +54,7 @@ export function ServicePicker({
       <div className="max-h-100 overflow-y-auto rounded-lg border bg-background p-1.5">
         <div className="grid gap-1.5 sm:grid-cols-2">
           {services.map((item) => {
-            const active = selectedIds.includes(item.id)
+            const active = selectedIds.includes(item.id);
 
             return (
               <button
@@ -67,7 +67,7 @@ export function ServicePicker({
                   "focus-visible:ring-2 focus-visible:ring-ring",
                   active
                     ? "border-primary bg-primary/10"
-                    : "border-transparent hover:bg-muted"
+                    : "border-transparent hover:bg-muted",
                 )}
               >
                 <span
@@ -75,7 +75,7 @@ export function ServicePicker({
                     "flex size-5 shrink-0 items-center justify-center rounded-lg border",
                     active
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "bg-background"
+                      : "bg-background",
                   )}
                 >
                   {active && <Check className="size-3.5" />}
@@ -97,7 +97,7 @@ export function ServicePicker({
                   </span>
                 </span>
               </button>
-            )
+            );
           })}
         </div>
       </div>
@@ -112,5 +112,5 @@ export function ServicePicker({
         </button>
       )}
     </div>
-  )
+  );
 }

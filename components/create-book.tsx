@@ -1,13 +1,12 @@
-"use client"
+"use client";
 
-import { useEffect, useMemo, useState } from "react"
-import { addDays, startOfDay } from "date-fns"
+import { useEffect, useMemo, useState } from "react";
+import { addDays, startOfDay } from "date-fns";
 import {
   AlertCircle,
   CalendarCheck2,
   CalendarDays,
   Clock,
-  ListChecks,
   Loader2,
   Phone,
   Repeat,
@@ -16,19 +15,18 @@ import {
   User,
   UserRound,
   Wallet,
-} from "lucide-react"
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button"
-import { CustomerSearch } from "@/components/customer-search"
-import { DatePicker } from "@/components/date-picker"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { PersianNumberInput } from "@/components/persian-number-input"
+import { Button } from "@/components/ui/button";
+import { CustomerSearch } from "@/components/customer-search";
+import { DatePicker } from "@/components/date-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PersianNumberInput } from "@/components/persian-number-input";
 import {
-  DEFAULT_SESSION_MINUTES,
   ServicePicker,
   summarizeServices,
-} from "@/components/service-picker"
+} from "@/components/service-picker";
 import {
   Dialog,
   DialogClose,
@@ -36,19 +34,19 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog"
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
-import { WeekdaysPicker } from "@/components/weekdays-picker"
-import { cn } from "@/lib/utils"
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { WeekdaysPicker } from "@/components/weekdays-picker";
+import { cn } from "@/lib/utils";
 
-import { formatNumericDateTime, toFa, toFaDigits } from "@/lib/jalali"
+import { toFa, toFaDigits } from "@/lib/jalali";
 import {
   WEEKDAY_NAMES,
   addMinutes,
@@ -60,7 +58,7 @@ import {
   uniqueDates,
   hasTimeConflict,
   MAX_SESSIONS,
-} from "@/lib/schedule"
+} from "@/lib/schedule";
 import type {
   AppointmentRow,
   AppointmentStatus,
@@ -68,31 +66,32 @@ import type {
   Service,
   SessionRange,
   Therapist,
-} from "@/lib/repositories"
-import { listForRange } from "@/lib/repositories"
+} from "@/lib/repositories";
+import { listForRange } from "@/lib/repositories";
 
-type ScheduleMode = "dates" | "weekly"
+type ScheduleMode = "dates" | "weekly";
 
 export type CreateBookPrefill = {
-  fullName: string
-  phone: string
-  serviceIds: number[]
-  therapistId: string
-  notes?: string
-  time?: string
-}
+  fullName: string;
+  phone: string;
+  serviceIds: number[];
+  therapistId: string;
+  notes?: string;
+  time?: string;
+};
 
 type CreateBookProps = {
-  services: Service[]
-  therapists: Therapist[]
-  onCreate: (booking: NewBooking) => Promise<void>
-  prefill?: CreateBookPrefill
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  title?: string
-  trigger?: React.ReactNode
-  triggerClassName?: string
-}
+  services: Service[];
+  therapists: Therapist[];
+  canChooseTherapist: boolean;
+  onCreate: (booking: NewBooking) => Promise<void>;
+  prefill?: CreateBookPrefill;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  title?: string;
+  trigger?: React.ReactNode;
+  triggerClassName?: string;
+};
 
 const QUICK_TIMES = [
   "09:00",
@@ -105,14 +104,14 @@ const QUICK_TIMES = [
   "19:30",
   "21:00",
   "22:30",
-]
+];
 
 const formatClock = (date: Date) =>
   toFaDigits(
     `${String(date.getHours()).padStart(2, "0")}:${String(
-      date.getMinutes()
-    ).padStart(2, "0")}`
-  )
+      date.getMinutes(),
+    ).padStart(2, "0")}`,
+  );
 
 const emptyForm = {
   fullName: "",
@@ -129,7 +128,7 @@ const emptyForm = {
   weekdays: [] as number[],
   totalSessions: "4",
   referral: "",
-}
+};
 
 function createEmptyForm(today: Date, prefill?: CreateBookPrefill) {
   return {
@@ -143,12 +142,8 @@ function createEmptyForm(today: Date, prefill?: CreateBookPrefill) {
     dates: [today],
     startDate: [today],
     referral: "",
-  }
+  };
 }
-
-/* ------------------------------------------------------------------ */
-/*  Layout primitives                                                  */
-/* ------------------------------------------------------------------ */
 
 function Step({
   index,
@@ -157,15 +152,15 @@ function Step({
   hint,
   children,
 }: {
-  index: number
-  icon: React.ComponentType<{ className?: string }>
-  title: string
-  hint?: string
-  children: React.ReactNode
+  index: number;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
 }) {
   return (
     <section className="grid gap-4 py-6 first:pt-0 last:pb-0 md:grid-cols-[11rem_1fr] md:gap-8">
-      <header className="flex items-start gap-3 md:flex-col md:gap-2">
+      <header className="flex gap-3 items-center md:gap-2">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground tabular-nums">
           {toFa(index)}
         </span>
@@ -181,7 +176,7 @@ function Step({
       </header>
       <div className="min-w-0 space-y-4">{children}</div>
     </section>
-  )
+  );
 }
 
 function Field({
@@ -192,68 +187,49 @@ function Field({
   children,
   className,
 }: {
-  label: string
-  htmlFor?: string
-  required?: boolean
-  hint?: React.ReactNode
-  children: React.ReactNode
-  className?: string
+  label: string;
+  htmlFor?: string;
+  required?: boolean;
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
 }) {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <Label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
+      <Label
+        htmlFor={htmlFor}
+        className="text-xs font-medium text-muted-foreground"
+      >
         {label}
         {required && <span className="text-destructive"> *</span>}
       </Label>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
-  )
+  );
 }
 
 function IconInputWrap({
   icon: Icon,
   children,
 }: {
-  icon: React.ComponentType<{ className?: string }>
-  children: React.ReactNode
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
 }) {
   return (
     <div className="relative">
       <Icon className="pointer-events-none absolute inset-y-0 right-3 z-10 my-auto size-4 text-muted-foreground" />
       {children}
     </div>
-  )
+  );
 }
 
-function SummaryRow({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  children?: React.ReactNode
-}) {
-  return (
-    <div className="flex items-start gap-3 py-3">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="mt-0.5 text-sm font-medium leading-6 text-foreground">
-          {children ?? <span className="font-normal text-muted-foreground/70">—</span>}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const inputClass = "h-11 rounded-lg bg-background"
-
+const inputClass = "h-11 rounded-lg bg-background";
 
 export function CreateBook({
   services,
   therapists,
+  canChooseTherapist,
   onCreate,
   prefill,
   open: openProp,
@@ -262,26 +238,57 @@ export function CreateBook({
   trigger,
   triggerClassName,
 }: CreateBookProps) {
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
-  const isControlled = openProp !== undefined
-  const open = isControlled ? openProp : uncontrolledOpen
-  const today = useMemo(() => startOfToday(), [])
-  const [form, setForm] = useState(() => createEmptyForm(today, prefill))
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = openProp !== undefined;
+  const open = isControlled ? openProp : uncontrolledOpen;
+  const today = useMemo(() => startOfToday(), []);
+  const [form, setForm] = useState(() => createEmptyForm(today, prefill));
   const [appointmentsOnDates, setAppointmentsOnDates] = useState<
     AppointmentRow[]
-  >([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
+  >([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const update = <Key extends keyof typeof emptyForm>(
     key: Key,
-    value: (typeof emptyForm)[Key]
-  ) => setForm((prev) => ({ ...prev, [key]: value }))
+    value: (typeof emptyForm)[Key],
+  ) => setForm((prev) => ({ ...prev, [key]: value }));
 
-  const activeServices = useMemo(
-    () => services.filter((item) => item.is_active === 1),
-    [services]
-  )
+  const activeServices = useMemo(() => {
+    const active = services.filter((item) => item.is_active === 1);
+
+    if (!canChooseTherapist) {
+      return active;
+    }
+
+    if (!form.therapistId) {
+      return [];
+    }
+
+    const ownerId = Number(form.therapistId);
+
+    return active.filter((item) => item.therapist_id === ownerId);
+  }, [services, canChooseTherapist, form.therapistId]);
+
+  const changeTherapist = (value: string | null) => {
+    const therapistId = value ? String(value) : "";
+    const nextAllowed = new Set(
+      services
+        .filter(
+          (item) =>
+            item.is_active === 1 && item.therapist_id === Number(therapistId),
+        )
+        .map((item) => item.id),
+    );
+
+    setAppointmentsOnDates([]);
+    setForm((prev) => ({
+      ...prev,
+      therapistId,
+      serviceIds: prev.serviceIds.filter((id) => nextAllowed.has(id)),
+      price: "",
+    }));
+  };
 
   const {
     services: pickedServices,
@@ -289,144 +296,152 @@ export function CreateBook({
     totalPrice,
   } = useMemo(
     () => summarizeServices(activeServices, form.serviceIds),
-    [activeServices, form.serviceIds]
-  )
-  const appointmentPrice = form.price === "" ? totalPrice : Number(form.price)
+    [activeServices, form.serviceIds],
+  );
+  const appointmentPrice = form.price === "" ? totalPrice : Number(form.price);
 
   const toggleService = (id: number) =>
     update(
       "serviceIds",
       form.serviceIds.includes(id)
         ? form.serviceIds.filter((item) => item !== id)
-        : [...form.serviceIds, id]
-    )
+        : [...form.serviceIds, id],
+    );
 
   const requestedTotal = Math.min(
     Math.max(Number(form.totalSessions) || 0, 0),
-    MAX_SESSIONS
-  )
+    MAX_SESSIONS,
+  );
 
   const weeklySessions = useMemo(
     () =>
       generateWeeklySessions(form.startDate[0], form.weekdays, requestedTotal),
-    [form.startDate, form.weekdays, requestedTotal]
-  )
+    [form.startDate, form.weekdays, requestedTotal],
+  );
 
   const sessions = useMemo(
     () => (form.mode === "dates" ? uniqueDates(form.dates) : weeklySessions),
-    [form.mode, form.dates, weeklySessions]
-  )
+    [form.mode, form.dates, weeklySessions],
+  );
 
   useEffect(() => {
-    if (!open || sessions.length === 0) return
+    if (!open || sessions.length === 0) return;
 
-    let active = true
-    const from = startOfDay(sessions[0])
-    const to = addDays(startOfDay(sessions[sessions.length - 1]), 1)
+    if (canChooseTherapist && !form.therapistId) {
+      return;
+    }
 
-    listForRange(from, to)
+    let active = true;
+    const from = startOfDay(sessions[0]);
+    const to = addDays(startOfDay(sessions[sessions.length - 1]), 1);
+
+    listForRange(
+      from,
+      to,
+      canChooseTherapist ? Number(form.therapistId) : undefined,
+    )
       .then((rows) => {
-        if (active) setAppointmentsOnDates(rows)
+        if (active) setAppointmentsOnDates(rows);
       })
       .catch(() => {
-        if (active) setAppointmentsOnDates([])
-      })
+        if (active) setAppointmentsOnDates([]);
+      });
 
     return () => {
-      active = false
-    }
-  }, [open, sessions])
+      active = false;
+    };
+  }, [open, sessions, canChooseTherapist, form.therapistId]);
 
   const therapistOptions = therapists.map((item) => ({
     value: String(item.id),
     label: item.specialty ? `${item.name} — ${item.specialty}` : item.name,
-  }))
-
-  const selectedTherapist = therapistOptions.find(
-    (item) => item.value === form.therapistId
-  )
+  }));
 
   const selectedWeekdayLabels = sortWeekdays(form.weekdays)
     .map((day) => WEEKDAY_NAMES[day])
-    .join("، ")
+    .join("، ");
 
   const weeksCount =
     form.weekdays.length > 0
       ? Math.ceil(requestedTotal / form.weekdays.length)
-      : 0
+      : 0;
 
-  const startLabel = form.time ? toFaDigits(form.time) : ""
   const endTimeLabel = useMemo(() => {
-    if (!form.time) return ""
-    const start = combineDateAndTime(today, form.time)
-    return formatClock(addMinutes(start, durationMinutes))
-  }, [form.time, durationMinutes, today])
+    if (!form.time) return "";
+    const start = combineDateAndTime(today, form.time);
+    return formatClock(addMinutes(start, durationMinutes));
+  }, [form.time, durationMinutes, today]);
 
   const timeHasConflict = (time: string) =>
     sessions.some((date) =>
-      hasTimeConflict(date, time, durationMinutes, appointmentsOnDates)
-    )
+      hasTimeConflict(date, time, durationMinutes, appointmentsOnDates),
+    );
   const selectedTimeHasConflict = Boolean(
-    form.time && timeHasConflict(form.time)
-  )
+    form.time && timeHasConflict(form.time),
+  );
 
   const resetForm = () => {
-    setForm(createEmptyForm(today, prefill))
-    setError("")
-  }
+    setForm(createEmptyForm(today, prefill));
+    setAppointmentsOnDates([]);
+    setError("");
+  };
 
   const changeOpen = (value: boolean) => {
     if (isControlled) {
-      onOpenChange?.(value)
-      return
+      onOpenChange?.(value);
+      return;
     }
-    setUncontrolledOpen(value)
-  }
+    setUncontrolledOpen(value);
+  };
 
   const validate = () => {
     if (!form.fullName.trim()) {
-      return "نام و نام خانوادگی مشتری را وارد کنید."
+      return "نام و نام خانوادگی مشتری را وارد کنید.";
+    }
+
+    if (canChooseTherapist && !form.therapistId) {
+      return "متخصصی که این نوبت برای او ثبت می‌شود را انتخاب کنید.";
     }
 
     if (form.phone.trim().length > 0 && !/^09\d{9}$/.test(form.phone.trim())) {
-      return "شماره موبایل باید با ۰۹ شروع شده و ۱۱ رقم باشد."
+      return "شماره موبایل باید با ۰۹ شروع شده و ۱۱ رقم باشد.";
     }
 
     if (!Number.isSafeInteger(appointmentPrice) || appointmentPrice < 0) {
-      return "قیمت نوبت باید عددی صحیح و نامنفی باشد."
+      return "قیمت نوبت باید عددی صحیح و نامنفی باشد.";
     }
 
     if (!form.time) {
-      return "ساعت شروع را انتخاب کنید."
+      return "ساعت شروع را انتخاب کنید.";
     }
 
     if (form.mode === "dates" && sessions.length === 0) {
-      return "دست‌کم یک روز را از تقویم انتخاب کنید."
+      return "دست‌کم یک روز را از تقویم انتخاب کنید.";
     }
 
     if (form.mode === "weekly") {
       if (!form.startDate[0]) {
-        return "تاریخ شروع را انتخاب کنید."
+        return "تاریخ شروع را انتخاب کنید.";
       }
       if (form.weekdays.length === 0) {
-        return "دست‌کم یک روز از هفته را انتخاب کنید."
+        return "دست‌کم یک روز از هفته را انتخاب کنید.";
       }
       if (requestedTotal < 1) {
-        return "تعداد جلسات باید دست‌کم ۱ باشد."
+        return "تعداد جلسات باید دست‌کم ۱ باشد.";
       }
     }
 
-    return ""
-  }
+    return "";
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+    event.preventDefault();
 
-    const message = validate()
+    const message = validate();
 
     if (message) {
-      setError(message)
-      return
+      setError(message);
+      return;
     }
 
     const payload: NewBooking = {
@@ -436,50 +451,55 @@ export function CreateBook({
         referral: form.referral.trim(),
       },
       service_ids: pickedServices.map((item) => item.id),
-      therapist_id: form.therapistId ? Number(form.therapistId) : null,
+      therapist_id:
+        canChooseTherapist && form.therapistId
+          ? Number(form.therapistId)
+          : null,
       appointment: {
         status: form.status,
         notes: form.notes.trim(),
         price: appointmentPrice,
       },
       sessions: sessions.map((date): SessionRange => {
-        const start = combineDateAndTime(date, form.time)
-        const end = addMinutes(start, durationMinutes)
+        const start = combineDateAndTime(date, form.time);
+        const end = addMinutes(start, durationMinutes);
 
         return {
           start_at: start.toISOString(),
           end_at: end.toISOString(),
           preview: formatSession(date),
-        }
+        };
       }),
-    }
+    };
 
     try {
-      setLoading(true)
-      setError("")
-      await onCreate(payload)
-      resetForm()
-      changeOpen(false)
+      setLoading(true);
+      setError("");
+      await onCreate(payload);
+      resetForm();
+      changeOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ثبت نوبت با خطا مواجه شد.")
+      setError(
+        err instanceof Error ? err.message : "ثبت نوبت با خطا مواجه شد.",
+      );
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   const submitLabel = loading
     ? "در حال ثبت..."
     : sessions.length > 1
       ? `ثبت ${toFa(sessions.length)} جلسه`
-      : "ثبت نوبت"
+      : "ثبت نوبت";
 
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (loading) return
-        changeOpen(value)
-        if (!value) resetForm()
+        if (loading) return;
+        changeOpen(value);
+        if (!value) resetForm();
       }}
     >
       {isControlled ? null : (
@@ -514,28 +534,30 @@ export function CreateBook({
 
           <div className="grid min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
             <div className="divide-y divide-border/70 p-4 sm:p-6 lg:overflow-y-auto [&>section]:border-border/70">
-              <Step
-                index={1}
-                icon={User}
-                title="مشتری"
-                hint="جست‌وجو در مشتریان قبلی یا ثبت مشتری جدید"
-              >
-                <Field label="نام و نام خانوادگی" htmlFor="customer-name" required>
+              <Step index={1} icon={User} title="مشتری">
+                <Field
+                  label="نام و نام خانوادگی"
+                  htmlFor="customer-name"
+                  required
+                >
                   <CustomerSearch
                     value={form.fullName}
                     onValueChange={(value) => update("fullName", value)}
                     onSelect={(customer) => {
                       if (customer.phone.length > 0) {
-                        update("phone", customer.phone)
+                        update("phone", customer.phone);
                       }
-                      update("referral", customer.referral ?? "")
+                      update("referral", customer.referral ?? "");
                     }}
                     inputClassName={cn(inputClass, "ps-9 text-start")}
                   />
                 </Field>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="شماره موبایل (اختیاری)" htmlFor="customer-phone">
+                  <Field
+                    label="شماره موبایل (اختیاری)"
+                    htmlFor="customer-phone"
+                  >
                     <IconInputWrap icon={Phone}>
                       <PersianNumberInput
                         id="customer-phone"
@@ -543,7 +565,10 @@ export function CreateBook({
                         value={form.phone}
                         onValueChange={(value) => update("phone", value)}
                         maxLength={11}
-                        className={cn(inputClass, "pr-10 pl-3 text-left tabular-nums")}
+                        className={cn(
+                          inputClass,
+                          "pr-10 pl-3 text-left tabular-nums",
+                        )}
                       />
                     </IconInputWrap>
                   </Field>
@@ -556,7 +581,9 @@ export function CreateBook({
                         dir="rtl"
                         value={form.referral}
                         placeholder="نام معرف"
-                        onChange={(event) => update("referral", event.target.value)}
+                        onChange={(event) =>
+                          update("referral", event.target.value)
+                        }
                         className={cn(inputClass, "pr-10")}
                       />
                     </IconInputWrap>
@@ -567,30 +594,14 @@ export function CreateBook({
               <Step
                 index={2}
                 icon={Sparkles}
-                title="خدمت و متخصص"
-                hint={
-                  pickedServices.length > 0
-                    ? `${toFa(pickedServices.length)} خدمت • ${toFa(durationMinutes)} دقیقه`
-                    : `بدون انتخاب خدمت، مدت جلسه ${toFa(DEFAULT_SESSION_MINUTES)} دقیقه است.`
-                }
+                title={canChooseTherapist ? "متخصص و خدمت" : "خدمت"}
               >
-                <Field label="خدمات ماساژ (چند انتخابی)">
-                  <ServicePicker
-                    services={activeServices}
-                    selectedIds={form.serviceIds}
-                    onToggle={toggleService}
-                    onClear={() => update("serviceIds", [])}
-                  />
-                </Field>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="متخصص ماساژ (اختیاری)">
+                {canChooseTherapist ? (
+                  <Field label="متخصص ماساژ" required>
                     <Select
                       items={therapistOptions}
                       value={form.therapistId}
-                      onValueChange={(value) =>
-                        update("therapistId", value ? String(value) : "")
-                      }
+                      onValueChange={changeTherapist}
                     >
                       <SelectTrigger className={cn(inputClass, "w-full")}>
                         <SelectValue placeholder="انتخاب متخصص" />
@@ -598,7 +609,7 @@ export function CreateBook({
                       <SelectContent>
                         {therapistOptions.length === 0 ? (
                           <SelectItem value="__none__" disabled>
-                            هنوز متخصصی ثبت نشده است
+                            هنوز متخصص فعالی ثبت نشده است
                           </SelectItem>
                         ) : (
                           therapistOptions.map((option) => (
@@ -610,38 +621,51 @@ export function CreateBook({
                       </SelectContent>
                     </Select>
                   </Field>
+                ) : null}
 
-                  <Field
-                    label="قیمت هر جلسه"
-                    htmlFor="appointment-price"
-                    hint={
-                      <span id="appointment-price-hint">
-                        مجموع خدمات انتخاب‌شده: {toFa(totalPrice)} تومان
-                      </span>
-                    }
-                  >
-                    <div className="relative">
-                      <PersianNumberInput
-                        id="appointment-price"
-                        value={form.price === "" ? String(totalPrice) : form.price}
-                        onValueChange={(value) => update("price", value)}
-                        className={cn(inputClass, "pl-16 text-left tabular-nums")}
-                        aria-describedby="appointment-price-hint"
-                      />
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
-                        تومان
-                      </span>
-                    </div>
-                  </Field>
-                </div>
+                <Field
+                  label="خدمات ماساژ (چند انتخابی)"
+                  hint={
+                    canChooseTherapist && !form.therapistId
+                      ? "برای مشاهده خدمات، ابتدا متخصص را انتخاب کنید."
+                      : undefined
+                  }
+                >
+                  <ServicePicker
+                    services={activeServices}
+                    selectedIds={form.serviceIds}
+                    onToggle={toggleService}
+                    onClear={() => update("serviceIds", [])}
+                  />
+                </Field>
+
+                <Field
+                  label="قیمت هر جلسه"
+                  htmlFor="appointment-price"
+                  hint={
+                    <span id="appointment-price-hint">
+                      مجموع خدمات انتخاب‌شده: {toFa(totalPrice)} تومان
+                    </span>
+                  }
+                >
+                  <div className="relative">
+                    <PersianNumberInput
+                      id="appointment-price"
+                      value={
+                        form.price === "" ? String(totalPrice) : form.price
+                      }
+                      onValueChange={(value) => update("price", value)}
+                      className={cn(inputClass, "pl-16 text-left tabular-nums")}
+                      aria-describedby="appointment-price-hint"
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-muted-foreground">
+                      تومان
+                    </span>
+                  </div>
+                </Field>
               </Step>
 
-              <Step
-                index={3}
-                icon={Repeat}
-                title="زمان‌بندی"
-                hint="روزهای جلسات و ساعت شروع"
-              >
+              <Step index={3} icon={Repeat} title="زمان‌بندی">
                 <div
                   role="tablist"
                   aria-label="نوع زمان‌بندی"
@@ -664,7 +688,7 @@ export function CreateBook({
                         "focus-visible:ring-2 focus-visible:ring-ring",
                         form.mode === value
                           ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
+                          : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {label}
@@ -704,7 +728,9 @@ export function CreateBook({
                           id="total-sessions"
                           className={cn(inputClass, "text-center text-base")}
                           value={form.totalSessions}
-                          onValueChange={(value) => update("totalSessions", value)}
+                          onValueChange={(value) =>
+                            update("totalSessions", value)
+                          }
                         />
                       </Field>
                     </div>
@@ -747,7 +773,7 @@ export function CreateBook({
                           "[&::-webkit-calendar-picker-indicator]:h-full",
                           "[&::-webkit-calendar-picker-indicator]:w-full",
                           "[&::-webkit-calendar-picker-indicator]:cursor-pointer",
-                          "[&::-webkit-calendar-picker-indicator]:opacity-0"
+                          "[&::-webkit-calendar-picker-indicator]:opacity-0",
                         )}
                       />
                       <Clock className="pointer-events-none absolute inset-y-0 right-3 my-auto size-4 text-primary" />
@@ -769,15 +795,19 @@ export function CreateBook({
 
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                     {QUICK_TIMES.map((time) => {
-                      const active = form.time === time
-                      const busy = timeHasConflict(time)
+                      const active = form.time === time;
+                      const busy = timeHasConflict(time);
                       return (
                         <button
                           key={time}
                           type="button"
                           aria-pressed={active}
                           aria-label={`${toFaDigits(time)}${busy ? "، تداخل با نوبت رزروشده" : ""}`}
-                          title={busy ? "با یک نوبت زمان‌بندی‌شده تداخل دارد" : undefined}
+                          title={
+                            busy
+                              ? "با یک نوبت زمان‌بندی‌شده تداخل دارد"
+                              : undefined
+                          }
                           onClick={() => update("time", time)}
                           className={cn(
                             "h-9 rounded-lg border text-sm tabular-nums outline-none transition-colors",
@@ -788,24 +818,29 @@ export function CreateBook({
                                 : "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15"
                               : active
                                 ? "border-transparent bg-primary font-medium text-primary-foreground"
-                                : "bg-background hover:bg-muted"
+                                : "bg-background hover:bg-muted",
                           )}
                         >
                           {toFaDigits(time)}
                         </button>
-                      )
+                      );
                     })}
                   </div>
 
                   {sessions.length > 0 && (
                     <p className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="size-2 shrink-0 rounded-full bg-destructive" />
-                      ساعت قرمز در یکی از روزهای انتخابی با نوبت دیگری تداخل دارد.
+                      ساعت قرمز در یکی از روزهای انتخابی با نوبت دیگری تداخل
+                      دارد.
                     </p>
                   )}
                   {selectedTimeHasConflict && (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      ساعت انتخاب‌شده با نوبت دیگری تداخل دارد؛ ساعت دیگری انتخاب کنید.
+                    <p
+                      role="alert"
+                      className="text-xs font-medium text-destructive"
+                    >
+                      ساعت انتخاب‌شده با نوبت دیگری تداخل دارد؛ ساعت دیگری
+                      انتخاب کنید.
                     </p>
                   )}
                 </div>
@@ -872,10 +907,13 @@ export function CreateBook({
                 </span>
                 <div className="text-xs leading-5 text-muted-foreground">
                   <div className="tabular-nums">
-                    {toFa(appointmentPrice)} تومان × {toFa(Math.max(sessions.length, 1))} جلسه
+                    {toFa(appointmentPrice)} تومان ×{" "}
+                    {toFa(Math.max(sessions.length, 1))} جلسه
                   </div>
                   <div className="text-sm font-bold text-foreground tabular-nums">
-                    مجموع: {toFa(appointmentPrice * Math.max(sessions.length, 1))} تومان
+                    مجموع:{" "}
+                    {toFa(appointmentPrice * Math.max(sessions.length, 1))}{" "}
+                    تومان
                   </div>
                 </div>
               </div>
@@ -884,5 +922,5 @@ export function CreateBook({
         </form>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

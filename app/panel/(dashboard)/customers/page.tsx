@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Check, Eye, Pencil, RefreshCw, Trash2, X } from "lucide-react"
 
 import { DataTable, type DataTableColumn } from "@/components/data-table"
+import { useSession } from "@/components/session-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,6 +36,8 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function CustomersPage() {
   const toast = useToast()
+  const session = useSession()
+  const isAdmin = session.role === "admin"
   const [customers, setCustomers] = useState<CustomerListRow[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedCustomer, setSelectedCustomer] =
@@ -238,6 +241,21 @@ export default function CustomersPage() {
         </span>
       ),
     },
+    ...(isAdmin
+      ? [
+          {
+            key: "therapist",
+            header: "متخصص",
+            accessor: (row: CustomerListRow) => row.therapist_name ?? "",
+            cell: (row: CustomerListRow) =>
+              row.therapist_name ? (
+                <span>{row.therapist_name}</span>
+              ) : (
+                <span className="text-muted-foreground">بدون متخصص</span>
+              ),
+          },
+        ]
+      : []),
     {
       key: "phone",
       header: "شماره تماس",

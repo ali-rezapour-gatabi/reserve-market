@@ -1,5 +1,6 @@
 import * as repository from "@/lib/server/repository"
 import { getSession } from "@/lib/server/auth"
+import type { PanelSession } from "@/lib/types"
 
 export const runtime = "nodejs"
 
@@ -59,10 +60,11 @@ export async function POST(request: Request) {
     }
 
     const handler = actions[body.action as ActionName] as (
+      session: PanelSession,
       ...args: unknown[]
     ) => Promise<unknown>
 
-    const result = await handler(...(body.args ?? []))
+    const result = await handler(session, ...(body.args ?? []))
 
     return Response.json({ result })
   } catch (error) {

@@ -85,6 +85,22 @@ export default function TherapistsPage() {
   const columns: DataTableColumn<Therapist>[] = [
     { key: "name", header: "نام", accessor: (row) => row.name },
     {
+      key: "role",
+      header: "نقش",
+      accessor: (row) => (row.role === "admin" ? "ادمین" : "متخصص"),
+      cell: (row) => (
+        <span
+          className={
+            row.role === "admin"
+              ? "rounded-lg bg-secondary/40 px-2.5 py-0.5 text-xs text-secondary-foreground"
+              : "rounded-lg bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
+          }
+        >
+          {row.role === "admin" ? "ادمین" : "متخصص"}
+        </span>
+      ),
+    },
+    {
       key: "specialty",
       header: "تخصص",
       accessor: (row) => row.specialty ?? "",
@@ -105,6 +121,22 @@ export default function TherapistsPage() {
         ) : (
           <span className="text-muted-foreground">—</span>
         ),
+    },
+    {
+      key: "password",
+      header: "رمز ورود",
+      accessor: (row) => (row.has_password === 1 ? "اختصاصی" : "پیش‌فرض"),
+      cell: (row) => (
+        <span
+          className={
+            row.has_password === 1
+              ? "rounded-lg bg-primary/10 px-2.5 py-0.5 text-xs text-primary"
+              : "rounded-lg bg-amber-500/10 px-2.5 py-0.5 text-xs text-amber-700 dark:text-amber-400"
+          }
+        >
+          {row.has_password === 1 ? "اختصاصی" : "پیش‌فرض"}
+        </span>
+      ),
     },
     {
       key: "description",

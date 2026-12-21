@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react"
 
+import { useSession } from "@/components/session-provider"
 import { normalizePanelPathname } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -23,14 +24,21 @@ const ITEMS = [
 
 export function PanelBottomNav({ basePath = "" }: { basePath?: string }) {
   const pathname = normalizePanelPathname(usePathname())
+  const session = useSession()
+  const items = ITEMS.filter(
+    (item) => item.href !== "/therapists" || session.role === "admin"
+  )
 
   return (
     <nav
       aria-label="منوی پنل"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5">
-        {ITEMS.map((item) => {
+      <div
+        className="mx-auto grid max-w-lg px-1.5 pt-1.5"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
+        {items.map((item) => {
           const Icon = item.icon
           const isActive =
             item.href === "/"

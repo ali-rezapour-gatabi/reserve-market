@@ -9,20 +9,19 @@ import {
   Sparkles,
   Star,
   Waves,
-} from "lucide-react"
+} from "lucide-react";
 
-import { InstagramIcon } from "@/components/instagram-icon"
-import { LandingHeader } from "@/components/landing/landing-header"
-import { buttonVariants } from "@/components/ui/button"
-import { site } from "@/lib/site"
+import { InstagramIcon } from "@/components/instagram-icon";
+import { LandingHeader } from "@/components/landing/landing-header";
+import { buttonVariants } from "@/components/ui/button";
+import { site } from "@/lib/site";
 
 const serviceIcons = {
   therapy: HeartHandshake,
   relax: Flower2,
   sport: Waves,
   stone: Sparkles,
-}
-
+};
 
 export default function HomePage() {
   return (
@@ -48,7 +47,6 @@ export default function HomePage() {
                 هدیه دهید
               </h1>
 
-
               <div className="mt-5 grid grid-cols-2 gap-2">
                 <a
                   href={site.phoneHref}
@@ -60,13 +58,18 @@ export default function HomePage() {
                   <Phone className="size-4" />
                   رزرو نوبت
                 </a>
-                <a href="#services"
-                  className={buttonVariants({ variant: "outline", size: "lg", className: "h-12 rounded-xl", })} >
+                <a
+                  href="#services"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "lg",
+                    className: "h-12 rounded-xl",
+                  })}
+                >
                   خدمات ما
                   <ArrowLeft className="size-4" />
                 </a>
               </div>
-
 
               <div className="relative mt-6 overflow-hidden rounded-[1.75rem] bg-primary p-5 text-primary-foreground shadow-xl shadow-primary/20">
                 <div className="pointer-events-none absolute -end-12 -top-12 size-44 rounded-full border border-primary-foreground/15" />
@@ -144,7 +147,7 @@ export default function HomePage() {
               {site.services.map((service) => {
                 const Icon =
                   serviceIcons[service.icon as keyof typeof serviceIcons] ??
-                  Sparkles
+                  Sparkles;
 
                 return (
                   <article
@@ -163,7 +166,7 @@ export default function HomePage() {
                       {service.description}
                     </p>
                   </article>
-                )
+                );
               })}
             </div>
           </section>
@@ -214,7 +217,10 @@ export default function HomePage() {
                   <span className="block text-[9px] text-muted-foreground">
                     اینستاگرام
                   </span>
-                  <span className="mt-0.5 block text-[11px] font-semibold" dir="ltr">
+                  <span
+                    className="mt-0.5 block text-[11px] font-semibold"
+                    dir="ltr"
+                  >
                     @{site.instagramHandle}
                   </span>
                 </span>
@@ -293,9 +299,8 @@ export default function HomePage() {
               </a>
             </div>
           </section>
-
         </div>
       </div>
     </main>
-  )
+  );
 }

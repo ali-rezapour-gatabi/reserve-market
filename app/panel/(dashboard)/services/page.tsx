@@ -5,6 +5,7 @@ import { Pencil, Plus, Trash2, ToggleLeft, ToggleRight } from "lucide-react"
 
 import { DataTable, type DataTableColumn } from "@/components/data-table"
 import { ServiceDialog } from "@/components/service-dialog"
+import { useSession } from "@/components/session-provider"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toast"
 import { toFa } from "@/lib/jalali"
@@ -12,26 +13,40 @@ import {
   createService,
   deleteService,
   listAllServices,
+  listTherapists,
   setServiceActive,
   updateService,
 } from "@/lib/repositories"
-import type { Service, ServiceInput } from "@/lib/repositories"
+import type {
+  Service,
+  ServiceInput,
+  Therapist,
+} from "@/lib/repositories"
 
 export default function ServicesPage() {
   const toast = useToast()
+  const session = useSession()
+  const isAdmin = session.role === "admin"
   const [services, setServices] = useState<Service[]>([])
+  const [therapists, setTherapists] = useState<Therapist[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Service | null>(null)
 
   const load = useCallback(() => {
-    listAllServices()
-      .then(setServices)
+    Promise.all([
+      listAllServices(),
+      isAdmin ? listTherapists() : Promise.resolve([] as Therapist[]),
+    ])
+      .then(([serviceRows, therapistRows]) => {
+        setServices(serviceRows)
+        setTherapists(therapistRows)
+      })
       .catch((error) =>
         toast.error(
           error instanceof Error ? error.message : "خطای ناشناخته"
         )
       )
-  }, [toast])
+  }, [isAdmin, toast])
 
   useEffect(() => {
     load()
@@ -106,6 +121,21 @@ export default function ServicesPage() {
       accessor: (row) => row.price,
       cell: (row) => <span>{toFa(row.price)} تومان</span>,
     },
+    ...(isAdmin
+      ? [
+          {
+            key: "therapist",
+            header: "متخصص",
+            accessor: (row: Service) => row.therapist_name ?? "",
+            cell: (row: Service) =>
+              row.therapist_name ? (
+                <span>{row.therapist_name}</span>
+              ) : (
+                <span className="text-muted-foreground">بدون متخصص</span>
+              ),
+          },
+        ]
+      : []),
     {
       key: "status",
       header: "وضعیت",
@@ -192,6 +222,8 @@ export default function ServicesPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         initial={editing}
+        therapists={therapists}
+        canAssignTherapist={isAdmin}
         onSubmit={handleSubmit}
       />
     </>

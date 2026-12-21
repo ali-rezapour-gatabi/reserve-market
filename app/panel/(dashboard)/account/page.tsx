@@ -31,7 +31,7 @@ export default async function AccountPage() {
                 {session?.full_name ?? "کاربر پنل"}
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                {session?.role === "admin" ? "مدیر مرکز" : "کاربر پنل"}
+                {session?.role === "admin" ? "مدیر مرکز" : "متخصص ماساژ"}
               </p>
             </div>
           </div>

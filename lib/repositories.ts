@@ -10,7 +10,7 @@ import type {
   ServiceInput,
   Therapist,
   TherapistInput,
-} from "@/lib/types"
+} from "@/lib/types";
 
 export type {
   AppointmentEdit,
@@ -25,7 +25,7 @@ export type {
   SessionRange,
   Therapist,
   TherapistInput,
-} from "@/lib/types"
+} from "@/lib/types";
 
 async function rpc<T>(action: string, args: unknown[] = []): Promise<T> {
   const response = await fetch("/api/rpc", {
@@ -33,132 +33,138 @@ async function rpc<T>(action: string, args: unknown[] = []): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, args }),
     cache: "no-store",
-  })
+  });
 
-  const payload = (await response.json().catch(() => null)) as
-    | { result?: T; error?: string }
-    | null
+  const payload = (await response.json().catch(() => null)) as {
+    result?: T;
+    error?: string;
+  } | null;
 
   if (!response.ok) {
-    throw new Error(payload?.error ?? "درخواست با خطا مواجه شد.")
+    throw new Error(payload?.error ?? "درخواست با خطا مواجه شد.");
   }
 
-  return payload?.result as T
+  return payload?.result as T;
 }
 
 export function listAllServices() {
-  return rpc<Service[]>("listAllServices")
+  return rpc<Service[]>("listAllServices");
 }
 
 export function listServices() {
-  return rpc<Service[]>("listServices")
+  return rpc<Service[]>("listServices");
 }
 
 export function createService(input: ServiceInput) {
-  return rpc<Service[]>("createService", [input])
+  return rpc<Service[]>("createService", [input]);
 }
 
 export function updateService(id: number, input: ServiceInput) {
-  return rpc<Service[]>("updateService", [id, input])
+  return rpc<Service[]>("updateService", [id, input]);
 }
 
 export function setServiceActive(id: number, active: boolean) {
-  return rpc<Service[]>("setServiceActive", [id, active])
+  return rpc<Service[]>("setServiceActive", [id, active]);
 }
 
 export function deleteService(id: number) {
-  return rpc<Service[]>("deleteService", [id])
+  return rpc<Service[]>("deleteService", [id]);
 }
 
 export function listAllTherapists() {
-  return rpc<Therapist[]>("listAllTherapists")
+  return rpc<Therapist[]>("listAllTherapists");
 }
 
 export function listTherapists() {
-  return rpc<Therapist[]>("listTherapists")
+  return rpc<Therapist[]>("listTherapists");
 }
 
 export function createTherapist(input: TherapistInput) {
-  return rpc<Therapist[]>("createTherapist", [input])
+  return rpc<Therapist[]>("createTherapist", [input]);
 }
 
 export function updateTherapist(id: number, input: TherapistInput) {
-  return rpc<Therapist[]>("updateTherapist", [id, input])
+  return rpc<Therapist[]>("updateTherapist", [id, input]);
 }
 
 export function setTherapistActive(id: number, active: boolean) {
-  return rpc<Therapist[]>("setTherapistActive", [id, active])
+  return rpc<Therapist[]>("setTherapistActive", [id, active]);
 }
 
 export function deleteTherapist(id: number) {
-  return rpc<Therapist[]>("deleteTherapist", [id])
+  return rpc<Therapist[]>("deleteTherapist", [id]);
 }
 
 export function listCustomers(limit = 20) {
-  return rpc<Customer[]>("listCustomers", [limit])
+  return rpc<Customer[]>("listCustomers", [limit]);
 }
 
 export function listAllCustomers() {
-  return rpc<CustomerListRow[]>("listAllCustomers")
+  return rpc<CustomerListRow[]>("listAllCustomers");
 }
 
 export function updateCustomer(id: number, input: CustomerInput) {
-  return rpc<CustomerListRow[]>("updateCustomer", [id, input])
+  return rpc<CustomerListRow[]>("updateCustomer", [id, input]);
 }
 
 export function searchCustomers(query: string, limit = 8) {
-  return rpc<Customer[]>("searchCustomers", [query, limit])
+  return rpc<Customer[]>("searchCustomers", [query, limit]);
 }
 
 export function createBooking(booking: NewBooking) {
-  return rpc<number>("createBooking", [booking])
+  return rpc<number>("createBooking", [booking]);
 }
 
 export function updateAppointment(id: number, input: AppointmentEdit) {
-  return rpc<void>("updateAppointment", [id, input])
+  return rpc<void>("updateAppointment", [id, input]);
 }
 
-export function listForRange(from: Date, to: Date) {
+export function listForRange(
+  from: Date,
+  to: Date,
+  therapistId?: number | null,
+) {
   return rpc<AppointmentRow[]>("listForRange", [
     from.toISOString(),
     to.toISOString(),
-  ])
+    therapistId ?? null,
+  ]);
 }
 
 export function listBookingSessions(slug: string) {
-  return rpc<AppointmentRow[]>("listBookingSessions", [slug])
+  return rpc<AppointmentRow[]>("listBookingSessions", [slug]);
 }
 
 export function listCustomerAppointments(customerId: number) {
-  return rpc<AppointmentRow[]>("listCustomerAppointments", [customerId])
+  return rpc<AppointmentRow[]>("listCustomerAppointments", [customerId]);
 }
 
 export function listAllAppointments(limit = 500) {
-  return rpc<AppointmentRow[]>("listAllAppointments", [limit])
+  return rpc<AppointmentRow[]>("listAllAppointments", [limit]);
 }
 
 export function setAppointmentStatus(id: number, status: AppointmentStatus) {
-  return rpc<void>("setAppointmentStatus", [id, status])
+  return rpc<void>("setAppointmentStatus", [id, status]);
 }
 
 export function deleteAppointment(id: number) {
-  return rpc<void>("deleteAppointment", [id])
+  return rpc<void>("deleteAppointment", [id]);
 }
 
 export function completeDayAppointments(from: Date, to: Date) {
   return rpc<number>("completeDayAppointments", [
     from.toISOString(),
     to.toISOString(),
-  ])
+  ]);
 }
 
 export function reopenDayAppointments(from: Date, to: Date) {
   return rpc<number>("reopenDayAppointments", [
     from.toISOString(),
     to.toISOString(),
-  ])
+  ]);
 }
 
 export function deleteCustomer(id: number) {
-  return rpc<CustomerListRow[]>("deleteCustomer", [id])
+  return rpc<CustomerListRow[]>("deleteCustomer", [id]);
 }

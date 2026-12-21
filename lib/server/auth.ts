@@ -3,47 +3,36 @@ import { cookies } from "next/headers"
 
 import { SESSION_COOKIE } from "@/lib/panel"
 import { isValidPhone, normalizePhone } from "@/lib/phone"
+import type { PanelSession } from "@/lib/types"
 import { getDatabase } from "@/lib/server/db"
 import { hashPassword, verifyPassword } from "@/lib/server/password"
 
 const SESSION_DAYS = 30
 export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
 
-export type SessionUser = {
+type TherapistAuthRow = {
   id: number
-  full_name: string
-  phone: string
-  role: string
-}
-
-type UserRow = SessionUser & {
-  password_hash: string
+  name: string
+  phone: string | null
+  password_hash: string | null
+  role: PanelSession["role"]
   is_active: number
-}
-
-type EnvAdmin = {
-  phone: string
-  password: string
-  fullName: string
 }
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
-function envAdminCredentials(): EnvAdmin | null {
-  const phone = normalizePhone(process.env.ADMIN_PHONE ?? "")
-  const password = process.env.ADMIN_PASSWORD ?? ""
-
-  if (!isValidPhone(phone) || password.length < 4) {
-    return null
-  }
-
-  return {
-    phone,
-    password,
-    fullName: process.env.ADMIN_NAME?.trim() || "مدیر مرکز",
-  }
+/**
+ * First-time therapists (rows with an empty password) sign in with this
+ * shared password. Once they set their own password, it no longer applies.
+ */
+export function defaultTherapistPassword() {
+  return (
+    process.env.THERAPIST_DEFAULT_PASSWORD ??
+    process.env.ADMIN_PASSWORD ??
+    ""
+  )
 }
 
 function safeEqual(left: string, right: string) {
@@ -56,92 +45,57 @@ function safeEqual(left: string, right: string) {
   )
 }
 
-function ensureEnvAdminUser(envAdmin: EnvAdmin): SessionUser {
-  const db = getDatabase()
-  const existing = db
-    .prepare(
-      "SELECT id, full_name, password_hash, role, is_active FROM users WHERE phone = ?"
-    )
-    .get(envAdmin.phone) as UserRow | undefined
+function matchesTherapistPassword(
+  password: string,
+  storedHash: string | null
+) {
+  const hash = storedHash?.trim() ?? ""
 
-  if (existing) {
-    const needsUpdate =
-      existing.full_name !== envAdmin.fullName ||
-      existing.role !== "admin" ||
-      existing.is_active !== 1 ||
-      !verifyPassword(envAdmin.password, existing.password_hash)
-
-    if (needsUpdate) {
-      db.prepare(
-        `UPDATE users
-         SET full_name = ?, password_hash = ?, role = 'admin', is_active = 1, updated_at = ?
-         WHERE id = ?`
-      ).run(
-        envAdmin.fullName,
-        hashPassword(envAdmin.password),
-        new Date().toISOString(),
-        existing.id
-      )
-    }
-
-    return {
-      id: existing.id,
-      full_name: envAdmin.fullName,
-      phone: envAdmin.phone,
-      role: "admin",
-    }
+  if (hash.length > 0) {
+    return verifyPassword(password, hash)
   }
 
-  const result = db
-    .prepare(
-      "INSERT INTO users (full_name, phone, password_hash, role) VALUES (?, ?, ?, 'admin')"
-    )
-    .run(envAdmin.fullName, envAdmin.phone, hashPassword(envAdmin.password))
+  const fallback = defaultTherapistPassword()
 
-  return {
-    id: Number(result.lastInsertRowid),
-    full_name: envAdmin.fullName,
-    phone: envAdmin.phone,
-    role: "admin",
-  }
+  return fallback.length > 0 && safeEqual(password, fallback)
 }
 
 export function authenticate(phoneInput: string, password: string) {
   const phone = normalizePhone(phoneInput)
-  const envAdmin = envAdminCredentials()
 
-  if (
-    envAdmin &&
-    phone === envAdmin.phone &&
-    safeEqual(password, envAdmin.password)
-  ) {
-    return ensureEnvAdminUser(envAdmin)
-  }
-
-  const db = getDatabase()
-  const user = db
-    .prepare(
-      "SELECT id, full_name, phone, password_hash, role, is_active FROM users WHERE phone = ?"
-    )
-    .get(phone) as UserRow | undefined
-
-  if (!user || user.is_active !== 1) {
+  if (!isValidPhone(phone)) {
     return null
   }
 
-  if (!verifyPassword(password, user.password_hash)) {
+  const db = getDatabase()
+  const therapists = db
+    .prepare(
+      `SELECT id, name, phone, password_hash, role, is_active
+       FROM therapists
+       WHERE is_active = 1
+         AND phone IS NOT NULL
+         AND TRIM(phone) <> ''
+       ORDER BY id`
+    )
+    .all() as TherapistAuthRow[]
+
+  const therapist = therapists.find(
+    (row) => normalizePhone(row.phone ?? "") === phone
+  )
+
+  if (!therapist || !matchesTherapistPassword(password, therapist.password_hash)) {
     return null
   }
 
   return {
-    id: user.id,
-    full_name: user.full_name,
-    phone: user.phone,
-    role: user.role,
-  } satisfies SessionUser
+    id: therapist.id,
+    full_name: therapist.name,
+    phone,
+    role: therapist.role,
+  } satisfies PanelSession
 }
 
-export function createSession(userId: number) {
+export function createSession(therapistId: number) {
   const db = getDatabase()
   const token = randomBytes(32).toString("base64url")
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000)
@@ -151,8 +105,8 @@ export function createSession(userId: number) {
   )
 
   db.prepare(
-    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
-  ).run(tokenHash(token), userId, expiresAt.toISOString())
+    "INSERT INTO sessions (token_hash, therapist_id, expires_at) VALUES (?, ?, ?)"
+  ).run(tokenHash(token), therapistId, expiresAt.toISOString())
 
   return { token, expiresAt }
 }
@@ -168,12 +122,15 @@ export async function getSession() {
   const db = getDatabase()
   const row = db
     .prepare(
-      `SELECT u.id, u.full_name, u.phone, u.role
+      `SELECT t.id,
+              t.name AS full_name,
+              COALESCE(t.phone, '') AS phone,
+              t.role
        FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1`
+       JOIN therapists t ON t.id = s.therapist_id
+       WHERE s.token_hash = ? AND s.expires_at > ? AND t.is_active = 1`
     )
-    .get(tokenHash(token), new Date().toISOString()) as SessionUser | undefined
+    .get(tokenHash(token), new Date().toISOString()) as PanelSession | undefined
 
   if (!row) {
     destroySession(token)
@@ -189,24 +146,27 @@ export function destroySession(token: string) {
 }
 
 export function changePassword(
-  userId: number,
+  therapistId: number,
   currentPassword: string,
   newPassword: string
 ) {
   const db = getDatabase()
-  const user = db
-    .prepare("SELECT password_hash FROM users WHERE id = ?")
-    .get(userId) as { password_hash: string } | undefined
+  const therapist = db
+    .prepare("SELECT password_hash FROM therapists WHERE id = ?")
+    .get(therapistId) as { password_hash: string | null } | undefined
 
-  if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+  if (
+    !therapist ||
+    !matchesTherapistPassword(currentPassword, therapist.password_hash)
+  ) {
     return false
   }
 
   db.prepare(
-    "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?"
-  ).run(hashPassword(newPassword), new Date().toISOString(), userId)
+    "UPDATE therapists SET password_hash = ?, updated_at = ? WHERE id = ?"
+  ).run(hashPassword(newPassword), new Date().toISOString(), therapistId)
 
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId)
+  db.prepare("DELETE FROM sessions WHERE therapist_id = ?").run(therapistId)
 
   return true
 }

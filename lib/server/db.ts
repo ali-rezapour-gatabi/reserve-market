@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS customers (
   phone TEXT NOT NULL,
   notes TEXT,
   referral TEXT,
+  therapist_id INTEGER REFERENCES therapists (id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   deleted_at TEXT
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS services (
   duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0),
   price INTEGER NOT NULL CHECK (price >= 0),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  therapist_id INTEGER REFERENCES therapists (id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -38,6 +40,8 @@ CREATE TABLE IF NOT EXISTS therapists (
   specialty TEXT,
   phone TEXT,
   description TEXT,
+  password_hash TEXT,
+  role TEXT NOT NULL DEFAULT 'therapist' CHECK (role IN ('admin', 'therapist')),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -78,24 +82,13 @@ CREATE INDEX IF NOT EXISTS idx_appointments_start_at
 CREATE INDEX IF NOT EXISTS idx_appointments_slug
   ON appointments (slug);
 
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  full_name TEXT NOT NULL,
-  phone TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'staff')),
-  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   token_hash TEXT NOT NULL UNIQUE,
-  user_id INTEGER NOT NULL,
+  therapist_id INTEGER NOT NULL,
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+  FOREIGN KEY (therapist_id) REFERENCES therapists (id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_token_hash
@@ -127,36 +120,144 @@ export function getDatabase() {
   database.pragma("foreign_keys = ON")
   database.exec(SCHEMA)
   migrateLegacyDatabase(database)
-  seedAdminUser(database)
+  migrateTherapistAuth(database)
+  migrateMultiTenant(database)
+  seedAdminTherapist(database)
 
   globalForDatabase.__massageDatabase = database
 
   return database
 }
 
-function seedAdminUser(database: Database.Database) {
-  const row = database
-    .prepare("SELECT COUNT(*) AS count FROM users")
-    .get() as { count: number }
+function columnNames(database: Database.Database, table: string) {
+  return (
+    database.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string
+    }[]
+  ).map((column) => column.name)
+}
 
-  if (row.count > 0) {
+function migrateMultiTenant(database: Database.Database) {
+  const therapistColumns = columnNames(database, "therapists")
+
+  if (!therapistColumns.includes("role")) {
+    database.exec(
+      "ALTER TABLE therapists ADD COLUMN role TEXT NOT NULL DEFAULT 'therapist'"
+    )
+  }
+
+  if (!columnNames(database, "customers").includes("therapist_id")) {
+    database.exec(
+      "ALTER TABLE customers ADD COLUMN therapist_id INTEGER REFERENCES therapists (id)"
+    )
+  }
+
+  if (!columnNames(database, "services").includes("therapist_id")) {
+    database.exec(
+      "ALTER TABLE services ADD COLUMN therapist_id INTEGER REFERENCES therapists (id)"
+    )
+  }
+
+  database.exec(`
+    CREATE INDEX IF NOT EXISTS idx_customers_therapist
+      ON customers (therapist_id);
+
+    CREATE INDEX IF NOT EXISTS idx_services_therapist
+      ON services (therapist_id);
+  `)
+}
+
+function seedAdminTherapist(database: Database.Database) {
+  const existingAdmin = database
+    .prepare("SELECT id FROM therapists WHERE role = 'admin' LIMIT 1")
+    .get() as { id: number } | undefined
+
+  if (existingAdmin) {
     return
   }
 
-  const configuredPhone = normalizePhone(process.env.ADMIN_PHONE ?? "")
-  const configuredPassword = process.env.ADMIN_PASSWORD ?? ""
-  const phone = isValidPhone(configuredPhone)
-    ? configuredPhone
-    : "09120000000"
+  const phone = normalizePhone(process.env.ADMIN_PHONE ?? "")
+
+  if (!isValidPhone(phone)) {
+    return
+  }
+
   const password =
-    configuredPassword.length >= 4 ? configuredPassword : "admin1234"
-  const fullName = process.env.ADMIN_NAME ?? "مدیر مرکز"
+    process.env.ADMIN_PASSWORD?.trim() ||
+    process.env.THERAPIST_DEFAULT_PASSWORD ||
+    ""
+  const passwordHash = password.length >= 4 ? hashPassword(password) : null
+  const fullName = process.env.ADMIN_NAME?.trim() || "مدیر مرکز"
+  const now = new Date().toISOString()
+
+  const therapists = database
+    .prepare("SELECT id, phone, password_hash FROM therapists")
+    .all() as { id: number; phone: string | null; password_hash: string | null }[]
+
+  const existing = therapists.find(
+    (row) => normalizePhone(row.phone ?? "") === phone
+  )
+
+  if (existing) {
+    const nextPasswordHash =
+      existing.password_hash?.trim() || passwordHash
+
+    database
+      .prepare(
+        `UPDATE therapists
+         SET name = ?, role = 'admin', is_active = 1, password_hash = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(fullName, nextPasswordHash, now, existing.id)
+
+    return
+  }
 
   database
     .prepare(
-      "INSERT INTO users (full_name, phone, password_hash, role) VALUES (?, ?, ?, 'admin')"
+      `INSERT INTO therapists (name, phone, password_hash, role)
+       VALUES (?, ?, ?, 'admin')`
     )
-    .run(fullName, phone, hashPassword(password))
+    .run(fullName, phone, passwordHash)
+}
+
+function migrateTherapistAuth(database: Database.Database) {
+  const therapistColumns = database
+    .prepare("PRAGMA table_info(therapists)")
+    .all() as { name: string }[]
+
+  if (!therapistColumns.some((column) => column.name === "password_hash")) {
+    database.exec("ALTER TABLE therapists ADD COLUMN password_hash TEXT")
+  }
+
+  const sessionColumns = database
+    .prepare("PRAGMA table_info(sessions)")
+    .all() as { name: string }[]
+
+  if (!sessionColumns.some((column) => column.name === "user_id")) {
+    return
+  }
+
+  // Sessions used to belong to the old `users` table. Authentication now
+  // happens against `therapists`, so existing sessions are invalidated.
+  database.exec(`
+    DROP TABLE sessions;
+
+    CREATE TABLE sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      token_hash TEXT NOT NULL UNIQUE,
+      therapist_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      FOREIGN KEY (therapist_id) REFERENCES therapists (id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_token_hash
+      ON sessions (token_hash);
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
+      ON sessions (expires_at);
+  `)
 }
 
 function migrateLegacyDatabase(database: Database.Database) {

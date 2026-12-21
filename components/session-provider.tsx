@@ -1,0 +1,31 @@
+"use client"
+
+import { createContext, useContext } from "react"
+
+import type { PanelSession } from "@/lib/types"
+
+const SessionContext = createContext<PanelSession | null>(null)
+
+export function SessionProvider({
+  session,
+  children,
+}: {
+  session: PanelSession
+  children: React.ReactNode
+}) {
+  return (
+    <SessionContext.Provider value={session}>
+      {children}
+    </SessionContext.Provider>
+  )
+}
+
+export function useSession() {
+  const session = useContext(SessionContext)
+
+  if (!session) {
+    throw new Error("useSession must be used inside SessionProvider")
+  }
+
+  return session
+}

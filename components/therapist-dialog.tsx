@@ -14,8 +14,16 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PersianNumberInput } from "@/components/persian-number-input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import type { PanelRole } from "@/lib/types"
 import type { Therapist, TherapistInput } from "@/lib/repositories"
 
 type TherapistDialogProps = {
@@ -30,6 +38,8 @@ const empty = {
   specialty: "",
   phone: "",
   description: "",
+  password: "",
+  role: "therapist" as PanelRole,
 }
 
 export function TherapistDialog({
@@ -45,6 +55,8 @@ export function TherapistDialog({
           specialty: initial.specialty ?? "",
           phone: initial.phone ?? "",
           description: initial.description ?? "",
+          password: "",
+          role: initial.role,
         }
       : empty
   )
@@ -69,6 +81,11 @@ export function TherapistDialog({
       return
     }
 
+    if (form.password.length > 0 && form.password.length < 6) {
+      setError("رمز عبور باید حداقل ۶ کاراکتر باشد.")
+      return
+    }
+
     try {
       setLoading(true)
       setError("")
@@ -77,6 +94,8 @@ export function TherapistDialog({
         specialty: form.specialty.trim(),
         phone: form.phone.trim(),
         description: form.description.trim(),
+        password: form.password.length > 0 ? form.password : undefined,
+        role: form.role,
       })
       onOpenChange(false)
     } catch (err) {
@@ -120,6 +139,31 @@ export function TherapistDialog({
             </div>
 
             <div className="flex flex-col gap-2">
+              <Label htmlFor="therapist-role">نقش</Label>
+              <Select
+                items={[
+                  { value: "therapist", label: "متخصص" },
+                  { value: "admin", label: "ادمین" },
+                ]}
+                value={form.role}
+                onValueChange={(value) =>
+                  update("role", value === "admin" ? "admin" : "therapist")
+                }
+              >
+                <SelectTrigger id="therapist-role" className="h-11 w-full rounded-xl">
+                  <SelectValue placeholder="انتخاب نقش" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="therapist">متخصص</SelectItem>
+                  <SelectItem value="admin">ادمین</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                ادمین به همه داده‌ها و صفحه متخصص‌ها دسترسی دارد.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2">
               <Label htmlFor="therapist-specialty">تخصص</Label>
               <Input
                 id="therapist-specialty"
@@ -140,6 +184,28 @@ export function TherapistDialog({
                 maxLength={11}
                 className="h-11 rounded-xl text-[15px]"
               />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="therapist-password">رمز عبور ورود</Label>
+              <Input
+                id="therapist-password"
+                type="password"
+                autoComplete="new-password"
+                dir="ltr"
+                placeholder="حداقل ۶ کاراکتر"
+                value={form.password}
+                onChange={(event) => update("password", event.target.value)}
+                maxLength={100}
+                className="h-11 rounded-xl text-left"
+              />
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                {initial
+                  ? initial.has_password === 1
+                    ? "برای حفظ رمز فعلی، این فیلد را خالی بگذارید."
+                    : "رمز فعلی خالی است؛ متخصص با رمز پیش‌فرض env وارد می‌شود. برای تعیین رمز اختصاصی، این فیلد را پر کنید."
+                  : "اگر خالی بماند، متخصص با رمز پیش‌فرض env وارد می‌شود."}
+              </p>
             </div>
 
             <div className="flex flex-col gap-2">

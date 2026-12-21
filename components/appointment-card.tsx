@@ -274,12 +274,11 @@ export function AppointmentCards({
             className="h-11 rounded-xl bg-card pr-10"
           />
         </div>
+        {toolbar ? <div className="shrink-0">{toolbar}</div> : null}
       </div>
 
-      {toolbar && <div className="[&>button]:w-full">{toolbar}</div>}
-
       {filtered.length === 0 ? (
-        <p className="rounded-2xl border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="rounded-2xl border border-dashed bg-card px-4 py-5 text-center text-sm text-muted-foreground">
           {query ? "نتیجه‌ای پیدا نشد." : emptyMessage}
         </p>
       ) : (

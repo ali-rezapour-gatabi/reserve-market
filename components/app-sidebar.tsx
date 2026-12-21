@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react"
 
+import { useSession } from "@/components/session-provider"
 import { normalizePanelPathname } from "@/lib/panel"
 import { cn } from "@/lib/utils"
 
@@ -50,6 +51,10 @@ export function AppSidebar({
   basePath?: string
 }) {
   const pathname = normalizePanelPathname(usePathname())
+  const session = useSession()
+  const items = NAV_ITEMS.filter(
+    (item) => item.href !== "/therapists" || session.role === "admin"
+  )
 
   return (
     <aside
@@ -67,13 +72,13 @@ export function AppSidebar({
             اطلس ماساژ
           </h2>
           <p className="mt-1 text-[10px] text-muted-foreground">
-            پنل مدیریت مرکز
+            {session.role === "admin" ? "پنل مدیریت مرکز" : "پنل متخصص"}
           </p>
         </div>
       </div>
 
       <nav aria-label="منوی اصلی" className="flex flex-col gap-1">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const isActive =
             item.href === "/"
               ? pathname === "/"

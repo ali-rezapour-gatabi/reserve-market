@@ -109,6 +109,7 @@ export function CustomerSearch({
         notes: null,
         referral: null,
         updated_at: "",
+        therapist_id: null,
         isNew: true,
       },
       ...rows,
@@ -133,6 +134,7 @@ export function CustomerSearch({
       notes: null,
       referral: null,
       updated_at: "",
+      therapist_id: null,
       isNew: true,
     }
   }, [options, hasQuery, trimmed])

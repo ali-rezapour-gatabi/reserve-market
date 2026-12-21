@@ -31,13 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { formatNumericDateTime, toFa, toFaDigits } from "@/lib/jalali"
@@ -54,7 +47,6 @@ import type {
   AppointmentRow,
   AppointmentStatus,
   Service,
-  Therapist,
 } from "@/lib/repositories"
 
 const STATUS_OPTIONS = Object.entries(APPOINTMENT_STATUS_LABELS) as [
@@ -136,7 +128,7 @@ type EditBookProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   services: Service[]
-  therapists: Therapist[]
+  canChooseTherapist: boolean
   onSave: (id: number, input: AppointmentEdit) => Promise<void>
 }
 
@@ -193,7 +185,7 @@ export function EditBook({
   open,
   onOpenChange,
   services,
-  therapists,
+  canChooseTherapist,
   onSave,
 }: EditBookProps) {
   const [form, setForm] = useState<EditForm | null>(() =>
@@ -206,6 +198,16 @@ export function EditBook({
   >([])
 
   const today = startOfToday()
+  const appointmentOwnerId = appointment?.therapist_id ?? null
+  const availableServices = useMemo(() => {
+    if (!canChooseTherapist) {
+      return services
+    }
+
+    return services.filter(
+      (service) => service.therapist_id === appointmentOwnerId
+    )
+  }, [services, canChooseTherapist, appointmentOwnerId])
 
   useEffect(() => {
     if (!open || !form?.date) return
@@ -213,7 +215,11 @@ export function EditBook({
     let active = true
     const from = startOfDay(form.date)
 
-    listForRange(from, addDays(from, 1))
+    listForRange(
+      from,
+      addDays(from, 1),
+      canChooseTherapist ? appointmentOwnerId : undefined
+    )
       .then((rows) => {
         if (active) setAppointmentsOnDate(rows)
       })
@@ -224,21 +230,21 @@ export function EditBook({
     return () => {
       active = false
     }
-  }, [open, form?.date])
+  }, [open, form?.date, canChooseTherapist, appointmentOwnerId])
 
   const update = <Key extends keyof EditForm>(key: Key, value: EditForm[Key]) =>
     setForm((prev) => (prev === null ? prev : { ...prev, [key]: value }))
 
   const updateServiceIds = (serviceIds: number[]) => {
-    const price = summarizeServices(services, serviceIds).totalPrice
+    const price = summarizeServices(availableServices, serviceIds).totalPrice
     setForm((prev) =>
       prev === null ? prev : { ...prev, serviceIds, price: String(price) }
     )
   }
 
   const summary = useMemo(
-    () => summarizeServices(services, form?.serviceIds ?? []),
-    [services, form?.serviceIds]
+    () => summarizeServices(availableServices, form?.serviceIds ?? []),
+    [availableServices, form?.serviceIds]
   )
 
   const toggleService = (id: number) =>
@@ -247,11 +253,6 @@ export function EditBook({
         ? (form?.serviceIds ?? []).filter((item) => item !== id)
         : [...(form?.serviceIds ?? []), id]
     )
-
-  const therapistOptions = therapists.map((item) => ({
-    value: String(item.id),
-    label: item.specialty ? `${item.name} — ${item.specialty}` : item.name,
-  }))
 
   const endTimeLabel = (() => {
     if (!form?.time) return ""
@@ -593,35 +594,6 @@ export function EditBook({
                         </p>
                       </Field>
 
-                      <Field label="متخصص ماساژ">
-                        <Select
-                          items={therapistOptions}
-                          value={form.therapistId}
-                          onValueChange={(value) =>
-                            update("therapistId", value ? String(value) : "")
-                          }
-                        >
-                          <SelectTrigger className={cn(inputClass, "w-full")}>
-                            <SelectValue placeholder="اختیاری" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {therapistOptions.length === 0 ? (
-                              <SelectItem value="__none__" disabled>
-                                هنوز متخصصی ثبت نشده است
-                              </SelectItem>
-                            ) : (
-                              therapistOptions.map((option) => (
-                                <SelectItem
-                                  key={option.value}
-                                  value={option.value}
-                                >
-                                  {option.label}
-                                </SelectItem>
-                              ))
-                            )}
-                          </SelectContent>
-                        </Select>
-                      </Field>
                     </div>
                   </Panel>
 

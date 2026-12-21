@@ -14,14 +14,27 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PersianNumberInput } from "@/components/persian-number-input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
-import type { Service, ServiceInput } from "@/lib/repositories"
+import type {
+  Service,
+  ServiceInput,
+  Therapist,
+} from "@/lib/repositories"
 
 type ServiceDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: Service | null
+  therapists?: Therapist[]
+  canAssignTherapist?: boolean
   onSubmit: (input: ServiceInput) => Promise<void>
 }
 
@@ -30,12 +43,15 @@ const empty = {
   description: "",
   durationMinutes: "",
   price: "",
+  therapistId: "",
 }
 
 export function ServiceDialog({
   open,
   onOpenChange,
   initial,
+  therapists = [],
+  canAssignTherapist = false,
   onSubmit,
 }: ServiceDialogProps) {
   const [form, setForm] = useState(() =>
@@ -45,6 +61,9 @@ export function ServiceDialog({
           description: initial.description ?? "",
           durationMinutes: String(initial.duration_minutes),
           price: String(initial.price),
+          therapistId: initial.therapist_id
+            ? String(initial.therapist_id)
+            : "",
         }
       : empty
   )
@@ -77,6 +96,11 @@ export function ServiceDialog({
       return
     }
 
+    if (canAssignTherapist && !form.therapistId) {
+      setError("متخصص صاحب خدمت را انتخاب کنید.")
+      return
+    }
+
     try {
       setLoading(true)
       setError("")
@@ -85,6 +109,9 @@ export function ServiceDialog({
         description: form.description.trim(),
         duration_minutes: duration,
         price,
+        therapist_id: canAssignTherapist
+          ? Number(form.therapistId)
+          : undefined,
       })
       onOpenChange(false)
     } catch (err) {
@@ -139,6 +166,45 @@ export function ServiceDialog({
                 className="min-h-24 resize-none rounded-xl"
               />
             </div>
+
+            {canAssignTherapist ? (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="service-therapist">متخصص صاحب خدمت</Label>
+                <Select
+                  items={therapists.map((therapist) => ({
+                    value: String(therapist.id),
+                    label: therapist.name,
+                  }))}
+                  value={form.therapistId}
+                  onValueChange={(value) =>
+                    update("therapistId", value ? String(value) : "")
+                  }
+                >
+                  <SelectTrigger
+                    id="service-therapist"
+                    className="h-11 w-full rounded-xl"
+                  >
+                    <SelectValue placeholder="انتخاب متخصص" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {therapists.length === 0 ? (
+                      <SelectItem value="__none__" disabled>
+                        هنوز متخصص فعالی وجود ندارد
+                      </SelectItem>
+                    ) : (
+                      therapists.map((therapist) => (
+                        <SelectItem
+                          key={therapist.id}
+                          value={String(therapist.id)}
+                        >
+                          {therapist.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
