@@ -130,19 +130,19 @@ function SummaryStrip({
           return (
             <div
               key={metric.label}
-              className={`flex min-w-0 items-center gap-3 p-4 sm:p-5 ${
+              className={`flex min-w-0 items-center gap-2.5 p-3 sm:gap-3 sm:p-5 ${
                 index % 2 === 0 ? "border-e border-border/70 lg:border-e-0" : ""
               } ${index < 2 ? "border-b border-border/70 lg:border-b-0" : ""}`}
             >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <Icon className="size-5" aria-hidden="true" />
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground sm:size-10">
+                <Icon className="size-4 sm:size-5" aria-hidden="true" />
               </span>
-              <div className="min-w-0">
-                <dt className="truncate text-xs text-muted-foreground">
+              <div className="min-w-0 flex-1">
+                <dt className="truncate text-[11px] text-muted-foreground sm:text-xs">
                   {metric.label}
                 </dt>
                 <dd
-                  className={`mt-0.5 truncate text-base font-bold tabular-nums sm:text-lg ${metric.tone}`}
+                  className={`mt-0.5 break-words text-sm font-bold leading-snug tabular-nums sm:truncate sm:text-lg ${metric.tone}`}
                 >
                   {metric.value}
                 </dd>
@@ -696,42 +696,43 @@ export default function DashboardPage() {
   return (
     <>
       <div className="space-y-5 sm:space-y-6">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div className="space-y-1">
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
               {isToday ? "نوبت‌های امروز" : "نوبت‌های روز"}
             </h1>
-            <p className="text-sm text-muted-foreground tabular-nums">
+            <p className="text-xs text-muted-foreground tabular-nums sm:text-sm">
               {weekdayName(selectedDay)}، {formatNumericDate(selectedDay)}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-[auto_1fr] gap-2 sm:flex sm:flex-wrap sm:items-center">
             <Button
               type="button"
               size="icon"
               variant="outline"
-              className="bg-card"
+              className="size-10 bg-card sm:size-9"
               onClick={bumpRevision}
               aria-label="نوسازی نوبت‌ها"
               title="نوسازی نوبت‌ها"
             >
               <RefreshCw className="size-4" />
             </Button>
-            <ExportExcelButton />
+            <ExportExcelButton className="h-10 w-full sm:h-9 sm:w-auto" />
             <CreateBook
               services={services}
               therapists={therapists}
               canChooseTherapist={isAdmin}
               onCreate={handleCreate}
+              triggerClassName="col-span-2 h-11 w-full sm:col-span-1 sm:h-9 sm:w-auto"
             />
           </div>
         </header>
 
         <SummaryStrip metrics={dayMetrics} progress={progress} />
 
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <section className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
+        <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <section className="min-w-0 rounded-2xl border border-border/70 bg-card p-3 sm:p-5">
             <div className="lg:hidden">
               <AppointmentCards
                 rows={dayAppointments}
@@ -759,7 +760,7 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="hidden lg:flex w-full">
+            <div className="hidden min-w-0 w-full lg:flex">
               <DataTable
                 columns={columns}
                 data={dayAppointments}
@@ -784,10 +785,10 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          <aside className="order-first space-y-4 xl:sticky xl:top-4 xl:order-none">
+          <aside className="order-first grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem] xl:sticky xl:top-20 xl:order-none xl:grid-cols-1">
             <section
               aria-label="نوبت جاری"
-              className="rounded-2xl border border-border/70 bg-card p-5"
+              className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5"
             >
               <FocusPanel
                 row={focusRow}
@@ -845,7 +846,7 @@ export default function DashboardPage() {
           dir="rtl"
           className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-y-auto rounded-2xl sm:w-[calc(100%-2rem)] sm:max-w-3xl"
         >
-          <DialogHeader>
+          <DialogHeader className="pe-12">
             <div className="flex flex-wrap items-center gap-3">
               <DialogTitle className="text-lg font-bold">
                 {viewing ? viewing.full_name : "جزئیات نوبت"}

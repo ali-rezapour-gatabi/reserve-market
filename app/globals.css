@@ -202,10 +202,14 @@
 
   body {
     @apply bg-card text-foreground text-sm;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html {
     @apply font-sans;
+    overflow-x: clip;
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
 }

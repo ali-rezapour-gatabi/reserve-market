@@ -28,17 +28,17 @@ export default async function AppLayout({
 
   return (
     <SessionProvider session={session}>
-      <main className="min-h-screen bg-muted/40">
-        <div className="mx-auto flex min-h-screen flex-col lg:flex-row">
+      <main className="min-h-dvh overflow-x-clip bg-muted/40">
+        <div className="mx-auto flex min-h-dvh flex-col lg:flex-row">
           <AppSidebar
             basePath={basePath}
-            className="lg:sticky lg:top-0 lg:h-screen lg:w-74 lg:shrink-0 lg:rounded-none lg:border-y-0 lg:border-s-0 lg:border-e lg:bg-card lg:p-4"
+            className="lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:rounded-none lg:border-y-0 lg:border-s-0 lg:border-e lg:bg-card lg:p-4 xl:w-72"
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <Header user={session} loginPath={`${basePath}/login`} />
-            <div className="w-full flex-1 px-4 py-5 pb-28 sm:px-6 sm:py-7 sm:pb-28 lg:px-8 lg:py-8 lg:pb-8">
-              <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+            <div className="w-full flex-1 px-3 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8 lg:pb-8">
+              <div className="mx-auto w-full min-w-0 max-w-[1600px]">{children}</div>
             </div>
           </div>
         </div>

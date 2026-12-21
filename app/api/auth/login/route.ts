@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     name: SESSION_COOKIE,
     value: token,
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: protocol === "https" ? "none" : "lax",
     secure: protocol === "https",
     path: "/",
     expires: expiresAt,

@@ -357,14 +357,14 @@ export default function CustomersPage() {
         >
           {selectedCustomer && (
             <>
-              <DialogHeader className="flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+              <DialogHeader className="flex-col items-start justify-between gap-3 pe-12 sm:flex-row sm:items-center">
                 <DialogTitle className="text-lg font-bold">
                   {editingCustomer
                     ? "ویرایش اطلاعات مشتری"
                     : selectedCustomer.full_name}
                 </DialogTitle>
                 {!editingCustomer && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -380,7 +380,6 @@ export default function CustomersPage() {
                       variant="destructive"
                       disabled={deletingCustomer}
                       onClick={() => void handleDeleteCustomer()}
-                      className="me-10"
                     >
                       <Trash2 className="size-4" />
                       {deletingCustomer ? "در حال حذف..." : "حذف مشتری"}

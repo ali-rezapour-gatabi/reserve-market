@@ -114,9 +114,9 @@ function AppointmentCard({
         </div>
 
         <dl className="grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-lg bg-muted/50 px-3 py-2">
+          <div className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <UserRound className="size-3.5" />
+              <UserRound className="size-3.5 shrink-0" />
               متخصص
             </dt>
             <dd className="mt-0.5 truncate font-medium">
@@ -126,12 +126,12 @@ function AppointmentCard({
             </dd>
           </div>
 
-          <div className="rounded-lg bg-muted/50 px-3 py-2">
+          <div className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Wallet className="size-3.5" />
+              <Wallet className="size-3.5 shrink-0" />
               هزینه
             </dt>
-            <dd className="mt-0.5 whitespace-nowrap font-medium tabular-nums">
+            <dd className="mt-0.5 truncate font-medium tabular-nums">
               {toFa(row.price)} تومان
             </dd>
           </div>
@@ -212,7 +212,7 @@ function FooterAction({
       onClick={onClick}
       aria-label={ariaLabel}
       className={cn(
-        "flex h-14 flex-col items-center justify-center gap-1 text-xs outline-none transition-colors",
+        "flex min-h-13 flex-col items-center justify-center gap-1 text-xs outline-none transition-colors active:bg-muted/80",
         "focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         destructive
           ? "text-destructive hover:bg-destructive/10"
@@ -260,8 +260,8 @@ export function AppointmentCards({
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute inset-y-0 right-3 my-auto size-4 text-muted-foreground" />
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground" />
           <Input
             type="search"
             value={query}
@@ -271,7 +271,7 @@ export function AppointmentCards({
             }}
             placeholder="جستجوی مشتری یا متخصص..."
             aria-label="جستجو در نوبت‌ها"
-            className="h-11 rounded-xl bg-card pr-10"
+            className="h-11 rounded-xl bg-card ps-10"
           />
         </div>
         {toolbar ? <div className="shrink-0">{toolbar}</div> : null}

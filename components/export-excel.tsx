@@ -91,7 +91,7 @@ function buildSheet(rows: AppointmentRow[]) {
   return [header, ...body]
 }
 
-export function ExportExcelButton() {
+export function ExportExcelButton({ className }: { className?: string }) {
   const today = React.useMemo(() => startOfToday(), [])
   const [open, setOpen] = React.useState(false)
   const [from, setFrom] = React.useState<Date>(today)
@@ -156,7 +156,7 @@ export function ExportExcelButton() {
           <Button
             type="button"
             variant="outline"
-            className="bg-card"
+            className={className ? `bg-card ${className}` : "bg-card"}
           >
             <FileSpreadsheet className="size-4" />
             دریافت خروجی اکسل
@@ -166,13 +166,13 @@ export function ExportExcelButton() {
 
       <DialogContent
         dir="rtl"
-        className="w-[calc(100%-2rem)] translate-x-0 gap-0 p-0 sm:max-w-lg"
+        className="w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-lg"
       >
-        <DialogHeader className="shrink-0 flex-row items-center gap-3 p-5 text-right">
-          <div className="flex size-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <DialogHeader className="shrink-0 flex-row items-center gap-3 p-5 pe-14 text-right">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <FileSpreadsheet className="size-5" />
           </div>
-          <div className="space-y-0.5">
+          <div className="min-w-0 space-y-0.5">
             <DialogTitle className="text-lg font-bold">
               دریافت خروجی اکسل
             </DialogTitle>
@@ -240,12 +240,12 @@ export function ExportExcelButton() {
           )}
         </div>
 
-        <DialogFooter className="grid grid-cols-2 px-2 pb-3">
+        <DialogFooter className="grid grid-cols-2 gap-2 border-t bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:flex-row sm:justify-start sm:px-5">
           <Button
             type="button"
             disabled={loading}
             onClick={handleExport}
-            className="h-11 flex-1 rounded-lg px-6 sm:flex-none"
+            className="h-11 flex-1 rounded-lg px-4 sm:flex-none sm:px-6"
           >
             {loading ? (
               <Loader2 className="size-4 animate-spin" />
