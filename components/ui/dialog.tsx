@@ -121,7 +121,7 @@ function DialogContent({
       <DrawerContent
         dir={dir}
         className={cn(
-          "max-h-[92dvh] gap-5 overflow-y-auto overscroll-contain bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:max-h-[92dvh] sm:p-6",
+          "max-h-[92dvh] gap-5 overflow-y-auto overscroll-contain bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-popover-foreground data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl sm:p-6",
           className,
           "mx-auto w-full max-w-none rounded-b-none sm:max-w-none"
         )}

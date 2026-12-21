@@ -518,7 +518,7 @@ export function CreateBook({
         className="flex max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:w-[calc(100%-2rem)] md:max-w-5xl xl:max-w-6xl"
       >
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <DialogHeader className="shrink-0 flex-row items-center gap-3 border-b bg-card px-4 py-4 text-right sm:px-6">
+          <DialogHeader className="shrink-0 flex-row items-center gap-3 border-b bg-card px-4 py-4 pe-14 text-right sm:px-6 sm:pe-16">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <CalendarDays className="size-5" />
             </div>
@@ -873,7 +873,7 @@ export function CreateBook({
               </div>
             )}
 
-            <div className="flex flex-col-reverse gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex flex-col-reverse gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="flex gap-2">
                 <Button
                   type="submit"

@@ -364,27 +364,27 @@ export function EditBook({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         dir="rtl"
-        className="max-h-[94dvh] w-[calc(100%-1rem)] translate-x-0 flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:w-[calc(100%-2rem)] md:max-w-5xl xl:max-w-6xl"
+        className="flex max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:w-[calc(100%-2rem)] md:max-w-5xl xl:max-w-6xl"
       >
         {appointment !== null && form !== null && (
           <form
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <DialogHeader className="shrink-0 flex-col gap-4 p-4 text-right sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <DialogHeader className="shrink-0 flex-col gap-3 p-4 pe-14 text-right sm:flex-row sm:items-center sm:justify-between sm:p-6 sm:pe-16">
               <div className="flex items-center gap-3">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-11">
                   <CalendarDays className="size-5" />
                 </div>
                 <div className="space-y-0.5">
-                  <DialogTitle className="text-lg font-bold sm:text-xl">
+                  <DialogTitle className="text-base font-bold sm:text-xl">
                     ویرایش نوبت
                   </DialogTitle>
                 </div>
               </div>
 
               <div
-                className="ml-10 flex items-center gap-3 rounded-lg border bg-muted/40 py-2 pr-2 pl-4"
+                className="flex items-center gap-3 rounded-lg border bg-muted/40 py-2 pe-3 ps-2"
                 title="نام و شماره تماس مشتری در این مرحله قابل تغییر نیست."
               >
                 <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-sm font-semibold text-primary">
@@ -410,7 +410,7 @@ export function EditBook({
 
             <Separator />
 
-            <div className="max-h-[72dvh] min-h-0 flex-1 overflow-y-auto bg-muted/20 p-3 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-6">
               <div className="grid gap-3 sm:gap-4 lg:grid-cols-2 lg:gap-5">
                 <div className="space-y-4 lg:space-y-5">
                   <Panel
@@ -670,7 +670,7 @@ export function EditBook({
 
             <Separator />
 
-            <DialogFooter className="shrink-0 flex-col-reverse items-stretch gap-3 bg-card p-4 sm:flex-row sm:items-center sm:justify-start sm:px-6">
+            <DialogFooter className="shrink-0 flex-col-reverse items-stretch gap-3 bg-card p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-start sm:px-6">
               <div className="flex gap-2">
                 <Button
                   type="submit"

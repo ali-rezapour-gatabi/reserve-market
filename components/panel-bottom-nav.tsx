@@ -32,10 +32,10 @@ export function PanelBottomNav({ basePath = "" }: { basePath?: string }) {
   return (
     <nav
       aria-label="منوی پنل"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-card/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden"
     >
       <div
-        className="mx-auto grid max-w-lg px-1.5 pt-1.5"
+        className="mx-auto grid max-w-lg gap-0.5 px-2 pt-1.5"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {
@@ -53,12 +53,16 @@ export function PanelBottomNav({ basePath = "" }: { basePath?: string }) {
               href={href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-xl py-1.5 transition-colors",
-                isActive ? "text-primary" : "text-muted-foreground"
+                "flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors active:bg-muted/80",
+                isActive
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <Icon className="size-5" aria-hidden="true" />
-              <span className="text-[9px] font-medium">{item.label}</span>
+              <Icon className="size-5 shrink-0" aria-hidden="true" />
+              <span className="max-w-full truncate text-[11px] font-medium leading-none">
+                {item.label}
+              </span>
             </Link>
           )
         })}

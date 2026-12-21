@@ -46,10 +46,15 @@ export async function POST(request: Request) {
     ? "/login"
     : "/panel/login"
 
+  const protocol =
+    requestHeaders.get("x-forwarded-proto")?.split(",")[0].trim() ?? "http"
   const response = NextResponse.json({ ok: true, redirectTo })
   response.cookies.set({
     name: SESSION_COOKIE,
     value: "",
+    httpOnly: true,
+    sameSite: protocol === "https" ? "none" : "lax",
+    secure: protocol === "https",
     path: "/",
     maxAge: 0,
   })

@@ -112,7 +112,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(url)
   }
 
-  if (pathname === PANEL_PATH || pathname.startsWith(`${PANEL_PATH}/`)) {
+  if (
+    process.env.PANEL_URL?.trim() &&
+    (pathname === PANEL_PATH || pathname.startsWith(`${PANEL_PATH}/`))
+  ) {
     const origin = panelOrigin(host, protocol)
 
     if (origin) {

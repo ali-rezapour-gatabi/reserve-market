@@ -1,4 +1,4 @@
-import { getDatabase } from "@/lib/server/db";
+import { getDatabase, type AppointmentRecord } from "@/lib/server/db";
 import { hashPassword } from "@/lib/server/password";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { toEnDigits } from "@/lib/jalali";
@@ -29,69 +29,55 @@ function requireAdmin(session: PanelSession) {
   }
 }
 
-function ownerCondition(column: string, ownerId: number | null) {
-  return ownerId === null ? `${column} IS NULL` : `${column} = ?`;
-}
-
-function ownerParams(ownerId: number | null) {
-  return ownerId === null ? [] : [ownerId];
-}
-
-function getTherapistOwner(id: number) {
-  const db = getDatabase();
-
-  return db
-    .prepare("SELECT id, role, is_active FROM therapists WHERE id = ?")
-    .get(id) as { id: number; role: PanelRole; is_active: number } | undefined;
+function getTherapistById(id: number | null) {
+  if (id === null) return undefined;
+  return getDatabase().therapists.find((row) => row.id === id);
 }
 
 /* -------------------------------------------------------------------------- */
 /* Services                                                                   */
 /* -------------------------------------------------------------------------- */
 
-const serviceSelect = `SELECT services.id,
-            services.name,
-            services.description,
-            services.duration_minutes,
-            services.price,
-            services.is_active,
-            services.therapist_id,
-            therapists.name AS therapist_name
-     FROM services
-     LEFT JOIN therapists ON therapists.id = services.therapist_id`;
+function toServiceDto(row: {
+  id: number;
+  name: string;
+  description: string | null;
+  duration_minutes: number;
+  price: number;
+  is_active: number;
+  therapist_id: number | null;
+}): Service {
+  const therapist = getTherapistById(row.therapist_id);
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    duration_minutes: row.duration_minutes,
+    price: row.price,
+    is_active: row.is_active,
+    therapist_id: row.therapist_id,
+    therapist_name: therapist?.name ?? null,
+  };
+}
 
 export async function listAllServices(session: PanelSession) {
   const db = getDatabase();
+  const rows = isAdmin(session)
+    ? db.services
+    : db.services.filter((row) => row.therapist_id === session.id);
 
-  if (isAdmin(session)) {
-    return db
-      .prepare(`${serviceSelect} ORDER BY services.id`)
-      .all() as Service[];
-  }
-
-  return db
-    .prepare(
-      `${serviceSelect} WHERE services.therapist_id = ? ORDER BY services.id`,
-    )
-    .all(session.id) as Service[];
+  return [...rows].sort((a, b) => a.id - b.id).map(toServiceDto);
 }
 
 export async function listServices(session: PanelSession) {
   const db = getDatabase();
+  const rows = isAdmin(session)
+    ? db.services.filter((row) => row.is_active === 1)
+    : db.services.filter(
+        (row) => row.is_active === 1 && row.therapist_id === session.id,
+      );
 
-  if (isAdmin(session)) {
-    return db
-      .prepare(
-        `${serviceSelect} WHERE services.is_active = 1 ORDER BY services.id`,
-      )
-      .all() as Service[];
-  }
-
-  return db
-    .prepare(
-      `${serviceSelect} WHERE services.is_active = 1 AND services.therapist_id = ? ORDER BY services.id`,
-    )
-    .all(session.id) as Service[];
+  return [...rows].sort((a, b) => a.id - b.id).map(toServiceDto);
 }
 
 function resolveServices(ids: number[], ownerId: number | null) {
@@ -102,14 +88,13 @@ function resolveServices(ids: number[], ownerId: number | null) {
   }
 
   const db = getDatabase();
-  const placeholders = unique.map(() => "?").join(", ");
-  const ownerSql = ownerCondition("services.therapist_id", ownerId);
-  const rows = db
-    .prepare(
-      `${serviceSelect}
-       WHERE services.id IN (${placeholders}) AND ${ownerSql}`,
+  const rows = db.services
+    .filter(
+      (row) =>
+        unique.includes(row.id) &&
+        (ownerId === null ? row.therapist_id === null : row.therapist_id === ownerId),
     )
-    .all(...unique, ...ownerParams(ownerId)) as Service[];
+    .map(toServiceDto);
 
   const services = unique
     .map((id) => rows.find((item) => item.id === id))
@@ -139,7 +124,7 @@ function resolveServiceOwner(
     throw new Error("متخصص صاحب خدمت را انتخاب کنید.");
   }
 
-  const owner = getTherapistOwner(requestedOwnerId);
+  const owner = getTherapistById(requestedOwnerId);
 
   if (!owner || owner.is_active !== 1 || owner.role !== "therapist") {
     throw new Error("متخصص انتخاب‌شده فعال نیست یا پیدا نشد.");
@@ -154,16 +139,19 @@ export async function createService(
 ) {
   const db = getDatabase();
   const ownerId = resolveServiceOwner(session, input.therapist_id);
+  const now = new Date().toISOString();
 
-  db.prepare(
-    "INSERT INTO services (name, description, duration_minutes, price, therapist_id) VALUES (?, ?, ?, ?, ?)",
-  ).run(
-    input.name,
-    input.description.length > 0 ? input.description : null,
-    input.duration_minutes,
-    input.price,
-    ownerId,
-  );
+  db.services.push({
+    id: db.nextId.services++,
+    name: input.name,
+    description: input.description.length > 0 ? input.description : null,
+    duration_minutes: input.duration_minutes,
+    price: input.price,
+    is_active: 1,
+    therapist_id: ownerId,
+    created_at: now,
+    updated_at: now,
+  });
 
   return listAllServices(session);
 }
@@ -174,9 +162,7 @@ export async function updateService(
   input: ServiceInput,
 ) {
   const db = getDatabase();
-  const existing = db
-    .prepare("SELECT therapist_id FROM services WHERE id = ?")
-    .get(id) as { therapist_id: number | null } | undefined;
+  const existing = db.services.find((row) => row.id === id);
 
   if (!existing) {
     throw new Error("خدمت پیدا نشد.");
@@ -193,37 +179,23 @@ export async function updateService(
     : existing.therapist_id;
 
   if (nextOwnerId !== existing.therapist_id) {
-    const referencing = db
-      .prepare(
-        "SELECT COUNT(*) AS count FROM appointment_services WHERE service_id = ?",
-      )
-      .get(id) as { count: number };
+    const referencing = db.appointment_services.some(
+      (link) => link.service_id === id,
+    );
 
-    if ((referencing?.count ?? 0) > 0) {
+    if (referencing) {
       throw new Error(
         "این خدمت در نوبت‌ها استفاده شده است؛ ابتدا نوبت‌های مرتبط را اصلاح کنید.",
       );
     }
   }
 
-  db.prepare(
-    `UPDATE services
-     SET name = ?,
-         description = ?,
-         duration_minutes = ?,
-         price = ?,
-         therapist_id = ?,
-         updated_at = ?
-     WHERE id = ?`,
-  ).run(
-    input.name,
-    input.description.length > 0 ? input.description : null,
-    input.duration_minutes,
-    input.price,
-    nextOwnerId,
-    new Date().toISOString(),
-    id,
-  );
+  existing.name = input.name;
+  existing.description = input.description.length > 0 ? input.description : null;
+  existing.duration_minutes = input.duration_minutes;
+  existing.price = input.price;
+  existing.therapist_id = nextOwnerId;
+  existing.updated_at = new Date().toISOString();
 
   return listAllServices(session);
 }
@@ -234,9 +206,7 @@ export async function setServiceActive(
   active: boolean,
 ) {
   const db = getDatabase();
-  const existing = db
-    .prepare("SELECT therapist_id FROM services WHERE id = ?")
-    .get(id) as { therapist_id: number | null } | undefined;
+  const existing = db.services.find((row) => row.id === id);
 
   if (!existing) {
     throw new Error("خدمت پیدا نشد.");
@@ -246,18 +216,15 @@ export async function setServiceActive(
     throw new Error("این خدمت متعلق به متخصص دیگری است.");
   }
 
-  db.prepare(
-    "UPDATE services SET is_active = ?, updated_at = ? WHERE id = ?",
-  ).run(active ? 1 : 0, new Date().toISOString(), id);
+  existing.is_active = active ? 1 : 0;
+  existing.updated_at = new Date().toISOString();
 
   return listAllServices(session);
 }
 
 export async function deleteService(session: PanelSession, id: number) {
   const db = getDatabase();
-  const existing = db
-    .prepare("SELECT therapist_id FROM services WHERE id = ?")
-    .get(id) as { therapist_id: number | null } | undefined;
+  const existing = db.services.find((row) => row.id === id);
 
   if (!existing) {
     throw new Error("خدمت پیدا نشد.");
@@ -267,19 +234,17 @@ export async function deleteService(session: PanelSession, id: number) {
     throw new Error("این خدمت متعلق به متخصص دیگری است.");
   }
 
-  const referencing = db
-    .prepare(
-      "SELECT COUNT(*) AS count FROM appointment_services WHERE service_id = ?",
-    )
-    .get(id) as { count: number };
+  const referencing = db.appointment_services.some(
+    (link) => link.service_id === id,
+  );
 
-  if ((referencing?.count ?? 0) > 0) {
+  if (referencing) {
     throw new Error(
       "این خدمت در نوبت‌ها استفاده شده است؛ نمی‌توان آن را حذف کرد. به‌جای حذف، آن را غیرفعال کنید.",
     );
   }
 
-  db.prepare("DELETE FROM services WHERE id = ?").run(id);
+  db.services = db.services.filter((row) => row.id !== id);
 
   return listAllServices(session);
 }
@@ -288,19 +253,28 @@ export async function deleteService(session: PanelSession, id: number) {
 /* Therapists                                                                 */
 /* -------------------------------------------------------------------------- */
 
-const therapistSelect = `SELECT id,
-            name,
-            specialty,
-            phone,
-            description,
-            role,
-            CASE
-              WHEN password_hash IS NOT NULL AND TRIM(password_hash) <> ''
-              THEN 1
-              ELSE 0
-            END AS has_password,
-            is_active
-     FROM therapists`;
+function toTherapistDto(row: {
+  id: number;
+  name: string;
+  specialty: string | null;
+  phone: string | null;
+  description: string | null;
+  role: PanelRole;
+  password_hash: string | null;
+  is_active: number;
+}): Therapist {
+  return {
+    id: row.id,
+    name: row.name,
+    specialty: row.specialty,
+    phone: row.phone,
+    description: row.description,
+    role: row.role,
+    has_password:
+      row.password_hash !== null && row.password_hash.trim().length > 0 ? 1 : 0,
+    is_active: row.is_active,
+  };
+}
 
 function normalizeTherapistPhone(value: string) {
   const phone = normalizePhone(value);
@@ -312,21 +286,12 @@ function normalizeTherapistPhone(value: string) {
   return phone;
 }
 
-function assertTherapistPhoneIsAvailable(
-  db: ReturnType<typeof getDatabase>,
-  phone: string,
-  excludeId?: number,
-) {
+function assertTherapistPhoneIsAvailable(phone: string, excludeId?: number) {
   if (phone.length === 0) {
     return;
   }
 
-  const rows = db.prepare("SELECT id, phone FROM therapists").all() as {
-    id: number;
-    phone: string | null;
-  }[];
-
-  const duplicate = rows.some(
+  const duplicate = getDatabase().therapists.some(
     (row) => row.id !== excludeId && normalizePhone(row.phone ?? "") === phone,
   );
 
@@ -351,25 +316,24 @@ function therapistPasswordHash(password: string | undefined) {
 
 export async function listAllTherapists(session: PanelSession) {
   requireAdmin(session);
-  const db = getDatabase();
-
-  return db.prepare(`${therapistSelect} ORDER BY id`).all() as Therapist[];
+  return [...getDatabase().therapists]
+    .sort((a, b) => a.id - b.id)
+    .map(toTherapistDto);
 }
 
 export async function listTherapists(session: PanelSession) {
   const db = getDatabase();
 
   if (isAdmin(session)) {
-    return db
-      .prepare(
-        `${therapistSelect} WHERE is_active = 1 AND role = 'therapist' ORDER BY name`,
-      )
-      .all() as Therapist[];
+    return db.therapists
+      .filter((row) => row.is_active === 1 && row.role === "therapist")
+      .sort((a, b) => a.name.localeCompare(b.name, "fa"))
+      .map(toTherapistDto);
   }
 
-  return db
-    .prepare(`${therapistSelect} WHERE is_active = 1 AND id = ? ORDER BY name`)
-    .all(session.id) as Therapist[];
+  return db.therapists
+    .filter((row) => row.is_active === 1 && row.id === session.id)
+    .map(toTherapistDto);
 }
 
 export async function createTherapist(
@@ -380,20 +344,23 @@ export async function createTherapist(
   const db = getDatabase();
   const phone = normalizeTherapistPhone(input.phone);
 
-  assertTherapistPhoneIsAvailable(db, phone);
+  assertTherapistPhoneIsAvailable(phone);
 
   const role: PanelRole = input.role === "admin" ? "admin" : "therapist";
+  const now = new Date().toISOString();
 
-  db.prepare(
-    "INSERT INTO therapists (name, specialty, phone, description, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run(
-    input.name,
-    input.specialty.length > 0 ? input.specialty : null,
-    phone.length > 0 ? phone : null,
-    input.description.length > 0 ? input.description : null,
-    therapistPasswordHash(input.password),
+  db.therapists.push({
+    id: db.nextId.therapists++,
+    name: input.name,
+    specialty: input.specialty.length > 0 ? input.specialty : null,
+    phone: phone.length > 0 ? phone : null,
+    description: input.description.length > 0 ? input.description : null,
+    password_hash: therapistPasswordHash(input.password),
     role,
-  );
+    is_active: 1,
+    created_at: now,
+    updated_at: now,
+  });
 
   return listAllTherapists(session);
 }
@@ -411,30 +378,25 @@ export async function updateTherapist(
     throw new Error("نمی‌توانید نقش ادمین حساب خودتان را حذف کنید.");
   }
 
-  assertTherapistPhoneIsAvailable(db, phone, id);
+  assertTherapistPhoneIsAvailable(phone, id);
 
-  const role: PanelRole = input.role === "admin" ? "admin" : "therapist";
+  const existing = db.therapists.find((row) => row.id === id);
 
-  db.prepare(
-    `UPDATE therapists
-     SET name = ?,
-         specialty = ?,
-         phone = ?,
-         description = ?,
-         password_hash = COALESCE(?, password_hash),
-         role = ?,
-         updated_at = ?
-     WHERE id = ?`,
-  ).run(
-    input.name,
-    input.specialty.length > 0 ? input.specialty : null,
-    phone.length > 0 ? phone : null,
-    input.description.length > 0 ? input.description : null,
-    therapistPasswordHash(input.password),
-    role,
-    new Date().toISOString(),
-    id,
-  );
+  if (!existing) {
+    throw new Error("متخصص پیدا نشد.");
+  }
+
+  const nextHash = therapistPasswordHash(input.password);
+  existing.name = input.name;
+  existing.specialty = input.specialty.length > 0 ? input.specialty : null;
+  existing.phone = phone.length > 0 ? phone : null;
+  existing.description =
+    input.description.length > 0 ? input.description : null;
+  if (nextHash !== null) {
+    existing.password_hash = nextHash;
+  }
+  existing.role = input.role === "admin" ? "admin" : "therapist";
+  existing.updated_at = new Date().toISOString();
 
   return listAllTherapists(session);
 }
@@ -450,11 +412,12 @@ export async function setTherapistActive(
     throw new Error("نمی‌توانید حساب ادمین خودتان را غیرفعال کنید.");
   }
 
-  const db = getDatabase();
+  const existing = getDatabase().therapists.find((row) => row.id === id);
 
-  db.prepare(
-    "UPDATE therapists SET is_active = ?, updated_at = ? WHERE id = ?",
-  ).run(active ? 1 : 0, new Date().toISOString(), id);
+  if (existing) {
+    existing.is_active = active ? 1 : 0;
+    existing.updated_at = new Date().toISOString();
+  }
 
   return listAllTherapists(session);
 }
@@ -467,23 +430,18 @@ export async function deleteTherapist(session: PanelSession, id: number) {
   }
 
   const db = getDatabase();
+  const count =
+    db.appointments.filter((row) => row.therapist_id === id).length +
+    db.customers.filter((row) => row.therapist_id === id).length +
+    db.services.filter((row) => row.therapist_id === id).length;
 
-  const referencing = db
-    .prepare(
-      `SELECT
-         (SELECT COUNT(*) FROM appointments WHERE therapist_id = ?) +
-         (SELECT COUNT(*) FROM customers WHERE therapist_id = ?) +
-         (SELECT COUNT(*) FROM services WHERE therapist_id = ?) AS count`,
-    )
-    .get(id, id, id) as { count: number };
-
-  if ((referencing?.count ?? 0) > 0) {
+  if (count > 0) {
     throw new Error(
       "این متخصص داده یا نوبتی دارد؛ نمی‌توان او را حذف کرد. به‌جای حذف، او را غیرفعال کنید.",
     );
   }
 
-  db.prepare("DELETE FROM therapists WHERE id = ?").run(id);
+  db.therapists = db.therapists.filter((row) => row.id !== id);
 
   return listAllTherapists(session);
 }
@@ -498,70 +456,79 @@ function normalizeCustomerQuery(value: string) {
     .replace(/ك/g, "ک")
     .replace(/\u200c/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .toLowerCase();
 }
 
 export async function listCustomers(session: PanelSession, limit = 20) {
   const db = getDatabase();
-
-  if (isAdmin(session)) {
-    return db
-      .prepare(
-        "SELECT id, full_name, phone, notes, referral, updated_at, therapist_id FROM customers WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?",
-      )
-      .all(limit) as Customer[];
-  }
-
-  return db
-    .prepare(
-      "SELECT id, full_name, phone, notes, referral, updated_at, therapist_id FROM customers WHERE deleted_at IS NULL AND therapist_id = ? ORDER BY updated_at DESC LIMIT ?",
+  return db.customers
+    .filter(
+      (row) =>
+        row.deleted_at === null &&
+        (isAdmin(session) || row.therapist_id === session.id),
     )
-    .all(session.id, limit) as Customer[];
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, limit)
+    .map(
+      (row): Customer => ({
+        id: row.id,
+        full_name: row.full_name,
+        phone: row.phone,
+        notes: row.notes,
+        referral: row.referral,
+        updated_at: row.updated_at,
+        therapist_id: row.therapist_id,
+      }),
+    );
 }
 
 export async function listAllCustomers(session: PanelSession) {
   const db = getDatabase();
-  const scope = isAdmin(session) ? "" : " WHERE customers.therapist_id = ?";
-  const appointmentScope = isAdmin(session)
-    ? ""
-    : " AND appointments.therapist_id = ?";
-  const params = isAdmin(session) ? [] : [session.id, session.id];
+  const customers = db.customers.filter(
+    (row) =>
+      row.deleted_at === null &&
+      (isAdmin(session) || row.therapist_id === session.id),
+  );
 
-  return db
-    .prepare(
-      `SELECT customers.id,
-              customers.full_name,
-              customers.phone,
-              customers.notes,
-              customers.referral,
-              customers.therapist_id,
-              customers.updated_at,
-              therapists.name AS therapist_name,
-              COUNT(appointments.id) AS total_sessions,
-              COALESCE(SUM(CASE WHEN appointments.status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_sessions,
-              MAX(appointments.start_at) AS last_session_at
-       FROM customers
-       LEFT JOIN therapists ON therapists.id = customers.therapist_id
-       LEFT JOIN appointments ON appointments.customer_id = customers.id${appointmentScope}
-       ${scope}
-       GROUP BY customers.id
-       ORDER BY customers.updated_at DESC`,
-    )
-    .all(...params) as CustomerListRow[];
-}
+  return customers
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .map((customer): CustomerListRow => {
+      const related = db.appointments.filter(
+        (appt) =>
+          appt.customer_id === customer.id &&
+          (isAdmin(session) || appt.therapist_id === session.id),
+      );
+      const completed = related.filter(
+        (appt) => appt.status === "completed",
+      ).length;
+      const lastSession =
+        related.length > 0
+          ? [...related]
+              .sort((a, b) => b.start_at.localeCompare(a.start_at))[0]
+              .start_at
+          : null;
 
-function getCustomerOwner(id: number) {
-  const db = getDatabase();
-
-  return db
-    .prepare(
-      "SELECT id, therapist_id FROM customers WHERE id = ? AND deleted_at IS NULL",
-    )
-    .get(id) as { id: number; therapist_id: number | null } | undefined;
+      return {
+        id: customer.id,
+        full_name: customer.full_name,
+        phone: customer.phone,
+        notes: customer.notes,
+        referral: customer.referral,
+        therapist_id: customer.therapist_id,
+        updated_at: customer.updated_at,
+        therapist_name: getTherapistById(customer.therapist_id)?.name ?? null,
+        total_sessions: related.length,
+        completed_sessions: completed,
+        last_session_at: lastSession,
+      };
+    });
 }
 
 function assertCustomerAccess(session: PanelSession, id: number) {
-  const customer = getCustomerOwner(id);
+  const customer = getDatabase().customers.find(
+    (row) => row.id === id && row.deleted_at === null,
+  );
 
   if (!customer) {
     throw new Error("مشتری پیدا نشد.");
@@ -594,33 +561,23 @@ export async function updateCustomer(
   }
 
   if (phone) {
-    const ownerSql = ownerCondition("therapist_id", customer.therapist_id);
-    const duplicate = db
-      .prepare(
-        `SELECT id FROM customers
-         WHERE phone = ?
-           AND id != ?
-           AND deleted_at IS NULL
-           AND ${ownerSql}
-         LIMIT 1`,
-      )
-      .get(phone, id, ...ownerParams(customer.therapist_id)) as
-      { id: number } | undefined;
+    const duplicate = db.customers.some(
+      (row) =>
+        row.deleted_at === null &&
+        row.id !== id &&
+        row.phone === phone &&
+        row.therapist_id === customer.therapist_id,
+    );
 
     if (duplicate) {
       throw new Error("این شماره موبایل برای مشتری دیگری ثبت شده است.");
     }
   }
 
-  db.prepare(
-    "UPDATE customers SET full_name = ?, phone = ?, referral = ?, updated_at = ? WHERE id = ?",
-  ).run(
-    fullName,
-    phone,
-    referral.length > 0 ? referral : null,
-    new Date().toISOString(),
-    id,
-  );
+  customer.full_name = fullName;
+  customer.phone = phone;
+  customer.referral = referral.length > 0 ? referral : null;
+  customer.updated_at = new Date().toISOString();
 
   return listAllCustomers(session);
 }
@@ -637,26 +594,34 @@ export async function searchCustomers(
   }
 
   const db = getDatabase();
-  const like = `%${needle}%`;
-  const scope = isAdmin(session) ? "" : " AND therapist_id = ?";
-  const params = isAdmin(session) ? [] : [session.id];
+  const phoneNeedle = needle.replace(/\s/g, "");
 
-  return db
-    .prepare(
-      `SELECT id, full_name, phone, notes, referral, updated_at, therapist_id
-       FROM customers
-       WHERE deleted_at IS NULL
-         AND (
-           REPLACE(REPLACE(full_name, 'ي', 'ی'), 'ك', 'ک') LIKE ?
-           OR REPLACE(phone, ' ', '') LIKE ?
-         )
-         ${scope}
-       ORDER BY
-         CASE WHEN REPLACE(REPLACE(full_name, 'ي', 'ی'), 'ك', 'ک') = ? THEN 0 ELSE 1 END,
-         updated_at DESC
-       LIMIT ?`,
-    )
-    .all(like, like.replace(/\s/g, ""), ...params, needle, limit) as Customer[];
+  return db.customers
+    .filter((row) => {
+      if (row.deleted_at !== null) return false;
+      if (!isAdmin(session) && row.therapist_id !== session.id) return false;
+      const name = normalizeCustomerQuery(row.full_name);
+      const phone = row.phone.replace(/\s/g, "");
+      return name.includes(needle) || phone.includes(phoneNeedle);
+    })
+    .sort((a, b) => {
+      const exactA = normalizeCustomerQuery(a.full_name) === needle ? 0 : 1;
+      const exactB = normalizeCustomerQuery(b.full_name) === needle ? 0 : 1;
+      if (exactA !== exactB) return exactA - exactB;
+      return b.updated_at.localeCompare(a.updated_at);
+    })
+    .slice(0, limit)
+    .map(
+      (row): Customer => ({
+        id: row.id,
+        full_name: row.full_name,
+        phone: row.phone,
+        notes: row.notes,
+        referral: row.referral,
+        updated_at: row.updated_at,
+        therapist_id: row.therapist_id,
+      }),
+    );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -670,26 +635,18 @@ function findBusyRanges(
 ) {
   const db = getDatabase();
   const busy: SessionRange[] = [];
-  const ownerSql = ownerCondition("therapist_id", ownerId);
-  const statement = db.prepare(
-    `SELECT COUNT(*) AS count
-     FROM appointments
-     WHERE status = 'scheduled'
-       AND ${ownerSql}
-       AND id != ?
-       AND start_at < ?
-       AND end_at > ?`,
-  );
 
   for (const session of sessions) {
-    const row = statement.get(
-      ...ownerParams(ownerId),
-      excludeId ?? -1,
-      session.end_at,
-      session.start_at,
-    ) as { count: number };
+    const conflict = db.appointments.some(
+      (appt) =>
+        appt.status === "scheduled" &&
+        appt.therapist_id === ownerId &&
+        appt.id !== (excludeId ?? -1) &&
+        appt.start_at < session.end_at &&
+        appt.end_at > session.start_at,
+    );
 
-    if ((row?.count ?? 0) > 0) {
+    if (conflict) {
       busy.push(session);
     }
   }
@@ -702,35 +659,46 @@ function resolveCustomerId(customer: NewBooking["customer"], ownerId: number) {
   const fullName = customer.full_name;
   const phone = customer.phone;
   const referral = customer.referral.trim();
+  const now = new Date().toISOString();
 
   const existing =
     phone.length > 0
-      ? (db
-          .prepare(
-            "SELECT id FROM customers WHERE phone = ? AND therapist_id = ? AND deleted_at IS NULL LIMIT 1",
-          )
-          .get(phone, ownerId) as { id: number } | undefined)
-      : (db
-          .prepare(
-            "SELECT id FROM customers WHERE (phone = '' OR phone IS NULL) AND full_name = ? AND therapist_id = ? AND deleted_at IS NULL LIMIT 1",
-          )
-          .get(fullName, ownerId) as { id: number } | undefined);
+      ? db.customers.find(
+          (row) =>
+            row.deleted_at === null &&
+            row.phone === phone &&
+            row.therapist_id === ownerId,
+        )
+      : db.customers.find(
+          (row) =>
+            row.deleted_at === null &&
+            row.phone === "" &&
+            row.full_name === fullName &&
+            row.therapist_id === ownerId,
+        );
 
   if (existing) {
-    db.prepare(
-      "UPDATE customers SET full_name = ?, referral = COALESCE(NULLIF(?, ''), referral) WHERE id = ?",
-    ).run(fullName, referral, existing.id);
-
+    existing.full_name = fullName;
+    if (referral.length > 0) {
+      existing.referral = referral;
+    }
+    existing.updated_at = now;
     return existing.id;
   }
 
-  const result = db
-    .prepare(
-      "INSERT INTO customers (full_name, phone, referral, therapist_id) VALUES (?, ?, ?, ?)",
-    )
-    .run(fullName, phone, referral.length > 0 ? referral : null, ownerId);
-
-  return Number(result.lastInsertRowid);
+  const created = {
+    id: db.nextId.customers++,
+    full_name: fullName,
+    phone,
+    notes: null,
+    referral: referral.length > 0 ? referral : null,
+    therapist_id: ownerId,
+    created_at: now,
+    updated_at: now,
+    deleted_at: null,
+  };
+  db.customers.push(created);
+  return created.id;
 }
 
 function replaceAppointmentServices(
@@ -738,17 +706,15 @@ function replaceAppointmentServices(
   services: Service[],
 ) {
   const db = getDatabase();
-
-  db.prepare("DELETE FROM appointment_services WHERE appointment_id = ?").run(
-    appointmentId,
-  );
-
-  const insert = db.prepare(
-    "INSERT OR IGNORE INTO appointment_services (appointment_id, service_id) VALUES (?, ?)",
+  db.appointment_services = db.appointment_services.filter(
+    (link) => link.appointment_id !== appointmentId,
   );
 
   for (const item of services) {
-    insert.run(appointmentId, item.id);
+    db.appointment_services.push({
+      appointment_id: appointmentId,
+      service_id: item.id,
+    });
   }
 }
 
@@ -767,7 +733,7 @@ function resolveBookingOwner(
     throw new Error("انتخاب متخصص برای ثبت نوبت الزامی است.");
   }
 
-  const owner = getTherapistOwner(requestedTherapistId);
+  const owner = getTherapistById(requestedTherapistId);
 
   if (!owner || owner.is_active !== 1 || owner.role !== "therapist") {
     throw new Error("متخصص انتخاب‌شده فعال نیست یا پیدا نشد.");
@@ -794,112 +760,74 @@ export async function createBooking(
   if (busy.length > 0) {
     throw new Error(
       `این وقت با نوبت دیگری تداخل دارد: ${busy
-        .map((session) => session.preview)
+        .map((item) => item.preview)
         .join("، ")}`,
     );
   }
 
-  const create = db.transaction(() => {
-    const customerId = resolveCustomerId(booking.customer, ownerId);
-    const slug = `${customerId}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const customerId = resolveCustomerId(booking.customer, ownerId);
+  const slug = `${customerId}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const now = new Date().toISOString();
 
-    const insert = db.prepare(
-      "INSERT INTO appointments (customer_id, service_id, therapist_id, start_at, end_at, price, status, notes, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    );
-
-    for (const session of booking.sessions) {
-      const result = insert.run(
-        customerId,
-        services[0]?.id ?? null,
-        ownerId,
-        session.start_at,
-        session.end_at,
-        price,
-        booking.appointment.status,
-        booking.appointment.notes.length > 0 ? booking.appointment.notes : null,
-        slug,
-      );
-
-      replaceAppointmentServices(Number(result.lastInsertRowid), services);
-    }
-  });
-
-  create();
+  for (const item of booking.sessions) {
+    const id = db.nextId.appointments++;
+    db.appointments.push({
+      id,
+      slug,
+      customer_id: customerId,
+      service_id: services[0]?.id ?? null,
+      therapist_id: ownerId,
+      start_at: item.start_at,
+      end_at: item.end_at,
+      price,
+      status: booking.appointment.status,
+      notes: booking.appointment.notes.length > 0 ? booking.appointment.notes : null,
+      referral: null,
+      created_at: now,
+      updated_at: now,
+    });
+    replaceAppointmentServices(id, services);
+  }
 
   return booking.sessions.length;
 }
 
-const appointmentSelect = `SELECT appointments.id,
-            appointments.slug,
-            appointments.start_at,
-            appointments.end_at,
-            appointments.price,
-            appointments.status,
-            appointments.notes,
-            appointments.therapist_id,
-            customers.referral,
-            customers.full_name,
-            customers.phone,
-            therapists.name AS therapist_name
-     FROM appointments
-     INNER JOIN customers ON customers.id = appointments.customer_id
-     LEFT JOIN therapists ON therapists.id = appointments.therapist_id`;
-
-type AppointmentBaseRow = Omit<AppointmentRow, "service_ids" | "service_names">;
-
-function withServices(rows: AppointmentBaseRow[]) {
-  if (rows.length === 0) {
-    return [] as AppointmentRow[];
-  }
-
-  const db = getDatabase();
-  const ids = rows.map((row) => row.id);
-  const placeholders = ids.map(() => "?").join(", ");
-  const links = db
-    .prepare(
-      `SELECT appointment_services.appointment_id AS appointment_id,
-              appointment_services.service_id AS service_id,
-              services.name AS name
-       FROM appointment_services
-       INNER JOIN services ON services.id = appointment_services.service_id
-       WHERE appointment_services.appointment_id IN (${placeholders})
-       ORDER BY appointment_services.appointment_id, appointment_services.service_id`,
-    )
-    .all(...ids) as {
-    appointment_id: number;
-    service_id: number;
-    name: string;
-  }[];
-
-  const grouped = new Map<number, { id: number; name: string }[]>();
-
-  for (const link of links) {
-    const list = grouped.get(link.appointment_id) ?? [];
-    list.push({ id: link.service_id, name: link.name });
-    grouped.set(link.appointment_id, list);
-  }
-
-  return rows.map((row) => {
-    const services = grouped.get(row.id) ?? [];
-
-    return {
-      ...row,
-      service_ids: services.map((item) => item.id),
-      service_names: services.map((item) => item.name),
-    };
-  });
-}
-
-function getAppointmentOwner(id: number) {
+function hydrateAppointments(rows: AppointmentRecord[]): AppointmentRow[] {
   const db = getDatabase();
 
-  return db
-    .prepare("SELECT id, therapist_id FROM appointments WHERE id = ?")
-    .get(id) as { id: number; therapist_id: number | null } | undefined;
+  return rows
+    .map((appt): AppointmentRow | null => {
+      const customer = db.customers.find((c) => c.id === appt.customer_id);
+      if (!customer) return null;
+
+      const links = db.appointment_services
+        .filter((link) => link.appointment_id === appt.id)
+        .map((link) => db.services.find((s) => s.id === link.service_id))
+        .filter((s): s is NonNullable<typeof s> => Boolean(s))
+        .sort((a, b) => a.id - b.id);
+
+      return {
+        id: appt.id,
+        slug: appt.slug,
+        start_at: appt.start_at,
+        end_at: appt.end_at,
+        price: appt.price,
+        status: appt.status,
+        notes: appt.notes,
+        therapist_id: appt.therapist_id,
+        referral: customer.referral,
+        full_name: customer.full_name,
+        phone: customer.phone,
+        therapist_name: getTherapistById(appt.therapist_id)?.name ?? null,
+        service_ids: links.map((item) => item.id),
+        service_names: links.map((item) => item.name),
+      };
+    })
+    .filter((row): row is AppointmentRow => row !== null);
 }
 
 function assertAppointmentAccess(session: PanelSession, id: number) {
-  const appointment = getAppointmentOwner(id);
+  const appointment = getDatabase().appointments.find((row) => row.id === id);
 
   if (!appointment) {
     throw new Error("نوبت پیدا نشد.");
@@ -917,7 +845,6 @@ export async function updateAppointment(
   id: number,
   input: AppointmentEdit,
 ) {
-  const db = getDatabase();
   const appointment = assertAppointmentAccess(session, id);
   const ownerId = appointment.therapist_id;
   const { services } = resolveServices(input.service_ids, ownerId);
@@ -943,24 +870,14 @@ export async function updateAppointment(
     throw new Error("این بازه با نوبت دیگری تداخل دارد.");
   }
 
-  const update = db.transaction(() => {
-    db.prepare(
-      "UPDATE appointments SET service_id = ?, start_at = ?, end_at = ?, price = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?",
-    ).run(
-      services[0]?.id ?? null,
-      input.start_at,
-      input.end_at,
-      price,
-      input.status,
-      input.notes.length > 0 ? input.notes : null,
-      new Date().toISOString(),
-      id,
-    );
-
-    replaceAppointmentServices(id, services);
-  });
-
-  update();
+  appointment.service_id = services[0]?.id ?? null;
+  appointment.start_at = input.start_at;
+  appointment.end_at = input.end_at;
+  appointment.price = price;
+  appointment.status = input.status;
+  appointment.notes = input.notes.length > 0 ? input.notes : null;
+  appointment.updated_at = new Date().toISOString();
+  replaceAppointmentServices(id, services);
 }
 
 export async function listForRange(
@@ -969,80 +886,61 @@ export async function listForRange(
   to: string,
   therapistId?: number | null,
 ) {
-  const db = getDatabase();
-  const filters = ["appointments.start_at >= ?", "appointments.start_at < ?"];
-  const params: (string | number)[] = [from, to];
+  const rows = getDatabase()
+    .appointments.filter((appt) => {
+      if (appt.start_at < from || appt.start_at >= to) return false;
+      if (!isAdmin(session)) return appt.therapist_id === session.id;
+      if (therapistId !== undefined && therapistId !== null) {
+        return appt.therapist_id === therapistId;
+      }
+      return true;
+    })
+    .sort((a, b) => a.start_at.localeCompare(b.start_at));
 
-  if (!isAdmin(session)) {
-    filters.push("appointments.therapist_id = ?");
-    params.push(session.id);
-  } else if (therapistId !== undefined && therapistId !== null) {
-    filters.push("appointments.therapist_id = ?");
-    params.push(therapistId);
-  }
-
-  const rows = db
-    .prepare(
-      `${appointmentSelect}
-       WHERE ${filters.join(" AND ")}
-       ORDER BY appointments.start_at`,
-    )
-    .all(...params) as AppointmentBaseRow[];
-
-  return withServices(rows);
+  return hydrateAppointments(rows);
 }
 
 export async function listBookingSessions(session: PanelSession, slug: string) {
-  const db = getDatabase();
-  const scope = isAdmin(session) ? "" : " AND appointments.therapist_id = ?";
-  const params = isAdmin(session) ? [slug] : [slug, session.id];
-
-  const rows = db
-    .prepare(
-      `${appointmentSelect}
-       WHERE appointments.slug = ?${scope}
-       ORDER BY appointments.start_at, appointments.id`,
+  const rows = getDatabase()
+    .appointments.filter(
+      (appt) =>
+        appt.slug === slug &&
+        (isAdmin(session) || appt.therapist_id === session.id),
     )
-    .all(...params) as AppointmentBaseRow[];
+    .sort((a, b) =>
+      a.start_at === b.start_at ? a.id - b.id : a.start_at.localeCompare(b.start_at),
+    );
 
-  return withServices(rows);
+  return hydrateAppointments(rows);
 }
 
 export async function listCustomerAppointments(
   session: PanelSession,
   customerId: number,
 ) {
-  const db = getDatabase();
   assertCustomerAccess(session, customerId);
-  const scope = isAdmin(session) ? "" : " AND appointments.therapist_id = ?";
-  const params = isAdmin(session) ? [customerId] : [customerId, session.id];
-
-  const rows = db
-    .prepare(
-      `${appointmentSelect}
-       WHERE customers.id = ?${scope}
-       ORDER BY appointments.start_at, appointments.id`,
+  const rows = getDatabase()
+    .appointments.filter(
+      (appt) =>
+        appt.customer_id === customerId &&
+        (isAdmin(session) || appt.therapist_id === session.id),
     )
-    .all(...params) as AppointmentBaseRow[];
+    .sort((a, b) =>
+      a.start_at === b.start_at ? a.id - b.id : a.start_at.localeCompare(b.start_at),
+    );
 
-  return withServices(rows);
+  return hydrateAppointments(rows);
 }
 
 export async function listAllAppointments(session: PanelSession, limit = 500) {
-  const db = getDatabase();
-  const scope = isAdmin(session) ? "" : " WHERE appointments.therapist_id = ?";
-  const params = isAdmin(session) ? [limit] : [session.id, limit];
-
-  const rows = db
-    .prepare(
-      `${appointmentSelect}
-       ${scope}
-       ORDER BY appointments.start_at DESC
-       LIMIT ?`,
+  const rows = getDatabase()
+    .appointments.filter(
+      (appt) => isAdmin(session) || appt.therapist_id === session.id,
     )
-    .all(...params) as AppointmentBaseRow[];
+    .sort((a, b) => b.start_at.localeCompare(a.start_at))
+    .slice(0, limit);
 
-  return withServices(rows);
+  return hydrateAppointments(rows);
 }
 
 export async function setAppointmentStatus(
@@ -1050,26 +948,18 @@ export async function setAppointmentStatus(
   id: number,
   status: AppointmentStatus,
 ) {
-  assertAppointmentAccess(session, id);
-  const db = getDatabase();
-
-  db.prepare(
-    "UPDATE appointments SET status = ?, updated_at = ? WHERE id = ?",
-  ).run(status, new Date().toISOString(), id);
+  const appointment = assertAppointmentAccess(session, id);
+  appointment.status = status;
+  appointment.updated_at = new Date().toISOString();
 }
 
 export async function deleteAppointment(session: PanelSession, id: number) {
   assertAppointmentAccess(session, id);
   const db = getDatabase();
-
-  const remove = db.transaction(() => {
-    db.prepare("DELETE FROM appointment_services WHERE appointment_id = ?").run(
-      id,
-    );
-    db.prepare("DELETE FROM appointments WHERE id = ?").run(id);
-  });
-
-  remove();
+  db.appointment_services = db.appointment_services.filter(
+    (link) => link.appointment_id !== id,
+  );
+  db.appointments = db.appointments.filter((row) => row.id !== id);
 }
 
 export async function completeDayAppointments(
@@ -1077,21 +967,23 @@ export async function completeDayAppointments(
   from: string,
   to: string,
 ) {
-  const db = getDatabase();
-  const scope = isAdmin(session) ? "" : " AND therapist_id = ?";
-  const params = isAdmin(session) ? [] : [session.id];
+  const now = new Date().toISOString();
+  let changes = 0;
 
-  const result = db
-    .prepare(
-      `UPDATE appointments
-       SET status = 'completed', updated_at = ?
-       WHERE status = 'scheduled'
-         AND start_at >= ?
-         AND start_at < ?${scope}`,
-    )
-    .run(new Date().toISOString(), from, to, ...params);
+  for (const appt of getDatabase().appointments) {
+    if (
+      appt.status === "scheduled" &&
+      appt.start_at >= from &&
+      appt.start_at < to &&
+      (isAdmin(session) || appt.therapist_id === session.id)
+    ) {
+      appt.status = "completed";
+      appt.updated_at = now;
+      changes++;
+    }
+  }
 
-  return result.changes;
+  return changes;
 }
 
 export async function reopenDayAppointments(
@@ -1099,45 +991,37 @@ export async function reopenDayAppointments(
   from: string,
   to: string,
 ) {
-  const db = getDatabase();
-  const scope = isAdmin(session) ? "" : " AND therapist_id = ?";
-  const params = isAdmin(session) ? [] : [session.id];
+  const now = new Date().toISOString();
+  let changes = 0;
 
-  const result = db
-    .prepare(
-      `UPDATE appointments
-       SET status = 'scheduled', updated_at = ?
-       WHERE status = 'completed'
-         AND start_at >= ?
-         AND start_at < ?${scope}`,
-    )
-    .run(new Date().toISOString(), from, to, ...params);
+  for (const appt of getDatabase().appointments) {
+    if (
+      appt.status === "completed" &&
+      appt.start_at >= from &&
+      appt.start_at < to &&
+      (isAdmin(session) || appt.therapist_id === session.id)
+    ) {
+      appt.status = "scheduled";
+      appt.updated_at = now;
+      changes++;
+    }
+  }
 
-  return result.changes;
+  return changes;
 }
 
 export async function deleteCustomer(session: PanelSession, id: number) {
   const db = getDatabase();
   assertCustomerAccess(session, id);
 
-  const remove = db.transaction(() => {
-    const appointments = db
-      .prepare("SELECT id FROM appointments WHERE customer_id = ?")
-      .all(id) as { id: number }[];
-
-    const removeLinks = db.prepare(
-      "DELETE FROM appointment_services WHERE appointment_id = ?",
-    );
-
-    for (const appointment of appointments) {
-      removeLinks.run(appointment.id);
-    }
-
-    db.prepare("DELETE FROM appointments WHERE customer_id = ?").run(id);
-    db.prepare("DELETE FROM customers WHERE id = ?").run(id);
-  });
-
-  remove();
+  const apptIds = new Set(
+    db.appointments.filter((row) => row.customer_id === id).map((row) => row.id),
+  );
+  db.appointment_services = db.appointment_services.filter(
+    (link) => !apptIds.has(link.appointment_id),
+  );
+  db.appointments = db.appointments.filter((row) => row.customer_id !== id);
+  db.customers = db.customers.filter((row) => row.id !== id);
 
   return listAllCustomers(session);
 }

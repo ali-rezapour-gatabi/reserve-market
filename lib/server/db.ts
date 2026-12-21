@@ -1,293 +1,357 @@
-import Database from "better-sqlite3"
-import fs from "node:fs"
-import path from "node:path"
+// In-memory store replacing better-sqlite3 for AI Studio runtime.
+// Data persists across requests within the same server process and resets on restart.
 
 import { isValidPhone, normalizePhone } from "@/lib/phone"
 import { hashPassword } from "@/lib/server/password"
+import type { AppointmentStatus, PanelRole } from "@/lib/types"
 
-const SCHEMA = `
-PRAGMA foreign_keys = ON;
-
-CREATE TABLE IF NOT EXISTS customers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  full_name TEXT NOT NULL,
-  phone TEXT NOT NULL,
-  notes TEXT,
-  referral TEXT,
-  therapist_id INTEGER REFERENCES therapists (id),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  deleted_at TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers (phone);
-
-CREATE TABLE IF NOT EXISTS services (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  description TEXT,
-  duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0),
-  price INTEGER NOT NULL CHECK (price >= 0),
-  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-  therapist_id INTEGER REFERENCES therapists (id),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-
-CREATE TABLE IF NOT EXISTS therapists (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  specialty TEXT,
-  phone TEXT,
-  description TEXT,
-  password_hash TEXT,
-  role TEXT NOT NULL DEFAULT 'therapist' CHECK (role IN ('admin', 'therapist')),
-  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-
-CREATE TABLE IF NOT EXISTS appointments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug TEXT,
-  customer_id INTEGER NOT NULL,
-  service_id INTEGER,
-  start_at TEXT NOT NULL,
-  end_at TEXT NOT NULL,
-  price INTEGER NOT NULL CHECK (price >= 0),
-  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (
-    status IN ('scheduled', 'completed', 'cancelled', 'no_show')
-  ),
-  notes TEXT,
-  referral TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  therapist_id INTEGER REFERENCES therapists (id),
-  FOREIGN KEY (customer_id) REFERENCES customers (id),
-  FOREIGN KEY (service_id) REFERENCES services (id),
-  CHECK (end_at > start_at)
-);
-
-CREATE TABLE IF NOT EXISTS appointment_services (
-  appointment_id INTEGER NOT NULL,
-  service_id INTEGER NOT NULL,
-  PRIMARY KEY (appointment_id, service_id),
-  FOREIGN KEY (appointment_id) REFERENCES appointments (id) ON DELETE CASCADE,
-  FOREIGN KEY (service_id) REFERENCES services (id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_appointments_start_at
-  ON appointments (start_at);
-
-CREATE INDEX IF NOT EXISTS idx_appointments_slug
-  ON appointments (slug);
-
-CREATE TABLE IF NOT EXISTS sessions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  token_hash TEXT NOT NULL UNIQUE,
-  therapist_id INTEGER NOT NULL,
-  expires_at TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  FOREIGN KEY (therapist_id) REFERENCES therapists (id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_sessions_token_hash
-  ON sessions (token_hash);
-
-CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
-  ON sessions (expires_at);
-`
-
-type GlobalWithDatabase = typeof globalThis & {
-  __massageDatabase?: Database.Database
+export interface TherapistRecord {
+  id: number
+  name: string
+  specialty: string | null
+  phone: string | null
+  description: string | null
+  password_hash: string | null
+  role: PanelRole
+  is_active: number
+  created_at: string
+  updated_at: string
 }
 
-const globalForDatabase = globalThis as GlobalWithDatabase
-
-export function getDatabase() {
-  if (globalForDatabase.__massageDatabase) {
-    return globalForDatabase.__massageDatabase
-  }
-
-  const databasePath =
-    process.env.DATABASE_PATH ??
-    path.join(process.cwd(), "data", "massage.db")
-
-  fs.mkdirSync(path.dirname(databasePath), { recursive: true })
-
-  const database = new Database(databasePath)
-  database.pragma("journal_mode = WAL")
-  database.pragma("foreign_keys = ON")
-  database.exec(SCHEMA)
-  migrateLegacyDatabase(database)
-  migrateTherapistAuth(database)
-  migrateMultiTenant(database)
-  seedAdminTherapist(database)
-
-  globalForDatabase.__massageDatabase = database
-
-  return database
+export interface ServiceRecord {
+  id: number
+  name: string
+  description: string | null
+  duration_minutes: number
+  price: number
+  is_active: number
+  therapist_id: number | null
+  created_at: string
+  updated_at: string
 }
 
-function columnNames(database: Database.Database, table: string) {
-  return (
-    database.prepare(`PRAGMA table_info(${table})`).all() as {
-      name: string
-    }[]
-  ).map((column) => column.name)
+export interface CustomerRecord {
+  id: number
+  full_name: string
+  phone: string
+  notes: string | null
+  referral: string | null
+  therapist_id: number | null
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
 }
 
-function migrateMultiTenant(database: Database.Database) {
-  const therapistColumns = columnNames(database, "therapists")
-
-  if (!therapistColumns.includes("role")) {
-    database.exec(
-      "ALTER TABLE therapists ADD COLUMN role TEXT NOT NULL DEFAULT 'therapist'"
-    )
-  }
-
-  if (!columnNames(database, "customers").includes("therapist_id")) {
-    database.exec(
-      "ALTER TABLE customers ADD COLUMN therapist_id INTEGER REFERENCES therapists (id)"
-    )
-  }
-
-  if (!columnNames(database, "services").includes("therapist_id")) {
-    database.exec(
-      "ALTER TABLE services ADD COLUMN therapist_id INTEGER REFERENCES therapists (id)"
-    )
-  }
-
-  database.exec(`
-    CREATE INDEX IF NOT EXISTS idx_customers_therapist
-      ON customers (therapist_id);
-
-    CREATE INDEX IF NOT EXISTS idx_services_therapist
-      ON services (therapist_id);
-  `)
+export interface AppointmentRecord {
+  id: number
+  slug: string | null
+  customer_id: number
+  service_id: number | null
+  therapist_id: number | null
+  start_at: string
+  end_at: string
+  price: number
+  status: AppointmentStatus
+  notes: string | null
+  referral: string | null
+  created_at: string
+  updated_at: string
 }
 
-function seedAdminTherapist(database: Database.Database) {
-  const existingAdmin = database
-    .prepare("SELECT id FROM therapists WHERE role = 'admin' LIMIT 1")
-    .get() as { id: number } | undefined
+export interface AppointmentServiceLink {
+  appointment_id: number
+  service_id: number
+}
 
-  if (existingAdmin) {
-    return
+export interface SessionRecord {
+  id: number
+  token_hash: string
+  therapist_id: number
+  expires_at: string
+  created_at: string
+}
+
+export interface MemoryDatabase {
+  therapists: TherapistRecord[]
+  services: ServiceRecord[]
+  customers: CustomerRecord[]
+  appointments: AppointmentRecord[]
+  appointment_services: AppointmentServiceLink[]
+  sessions: SessionRecord[]
+  nextId: {
+    therapists: number
+    services: number
+    customers: number
+    appointments: number
+    sessions: number
   }
+}
 
-  const phone = normalizePhone(process.env.ADMIN_PHONE ?? "")
+type GlobalWithMemoryDb = typeof globalThis & {
+  __massageMemoryDatabase?: MemoryDatabase
+}
 
-  if (!isValidPhone(phone)) {
-    return
-  }
+const globalForDb = globalThis as GlobalWithMemoryDb
 
-  const password =
-    process.env.ADMIN_PASSWORD?.trim() ||
-    process.env.THERAPIST_DEFAULT_PASSWORD ||
-    ""
-  const passwordHash = password.length >= 4 ? hashPassword(password) : null
-  const fullName = process.env.ADMIN_NAME?.trim() || "مدیر مرکز"
+function todayAt(hours: number, minutes: number, dayOffset = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() + dayOffset)
+  date.setHours(hours, minutes, 0, 0)
+  return date.toISOString()
+}
+
+function createSeededDatabase(): MemoryDatabase {
   const now = new Date().toISOString()
+  const adminPhoneRaw = normalizePhone(process.env.ADMIN_PHONE ?? "")
+  const adminPhone = isValidPhone(adminPhoneRaw) ? adminPhoneRaw : "09120000000"
+  const adminName = process.env.ADMIN_NAME?.trim() || "مدیر مرکز"
+  const adminPassword =
+    process.env.ADMIN_PASSWORD?.trim() ||
+    process.env.THERAPIST_DEFAULT_PASSWORD?.trim() ||
+    ""
+  const adminPasswordHash =
+    adminPassword.length >= 4 ? hashPassword(adminPassword) : null
 
-  const therapists = database
-    .prepare("SELECT id, phone, password_hash FROM therapists")
-    .all() as { id: number; phone: string | null; password_hash: string | null }[]
+  const therapists: TherapistRecord[] = [
+    {
+      id: 1,
+      name: adminName,
+      specialty: "مدیریت مرکز",
+      phone: adminPhone,
+      description: "حساب مدیریت کل سیستم",
+      password_hash: adminPasswordHash,
+      role: "admin",
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 2,
+      name: "سارا محمدی",
+      specialty: "ماساژ درمانی و آرامش‌بخش",
+      phone: "09121112233",
+      description: "متخصص با ۸ سال سابقه",
+      password_hash: null,
+      role: "therapist",
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 3,
+      name: "علی کریمی",
+      specialty: "ماساژ ورزشی و بافت عمیق",
+      phone: "09123334455",
+      description: "تخصص در ریکاوری عضلانی",
+      password_hash: null,
+      role: "therapist",
+      is_active: 1,
+      created_at: now,
+      updated_at: now,
+    },
+  ]
 
-  const existing = therapists.find(
-    (row) => normalizePhone(row.phone ?? "") === phone
-  )
+  const services: ServiceRecord[] = [
+    {
+      id: 1,
+      name: "ماساژ آرامش‌بخش سوئدی",
+      description: "رفع خستگی و کاهش استرس روزانه",
+      duration_minutes: 60,
+      price: 950000,
+      is_active: 1,
+      therapist_id: 2,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 2,
+      name: "ماساژ سنگ داغ",
+      description: "گرمای عمیق برای شل‌سازی عضلات",
+      duration_minutes: 75,
+      price: 1250000,
+      is_active: 1,
+      therapist_id: 2,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 3,
+      name: "ماساژ ورزشی",
+      description: "بهبود انعطاف و رفع گرفتگی عضلات",
+      duration_minutes: 60,
+      price: 1100000,
+      is_active: 1,
+      therapist_id: 3,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 4,
+      name: "ماساژ درمانی گردن و کتف",
+      description: "تمرکز روی نقاط ماشه‌ای و اسپاسم",
+      duration_minutes: 45,
+      price: 750000,
+      is_active: 1,
+      therapist_id: 3,
+      created_at: now,
+      updated_at: now,
+    },
+  ]
 
-  if (existing) {
-    const nextPasswordHash =
-      existing.password_hash?.trim() || passwordHash
+  const customers: CustomerRecord[] = [
+    {
+      id: 1,
+      full_name: "مریم رضایی",
+      phone: "09124445566",
+      notes: null,
+      referral: "اینستاگرام",
+      therapist_id: 2,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    },
+    {
+      id: 2,
+      full_name: "امیر حسینی",
+      phone: "09125556677",
+      notes: null,
+      referral: "معرفی دوستان",
+      therapist_id: 3,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    },
+    {
+      id: 3,
+      full_name: "نگین احمدی",
+      phone: "09126667788",
+      notes: null,
+      referral: "گوگل",
+      therapist_id: 2,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    },
+    {
+      id: 4,
+      full_name: "رضا مرادی",
+      phone: "09127778899",
+      notes: null,
+      referral: null,
+      therapist_id: 3,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+    },
+  ]
 
-    database
-      .prepare(
-        `UPDATE therapists
-         SET name = ?, role = 'admin', is_active = 1, password_hash = ?, updated_at = ?
-         WHERE id = ?`
-      )
-      .run(fullName, nextPasswordHash, now, existing.id)
+  const appointments: AppointmentRecord[] = [
+    {
+      id: 1,
+      slug: "1-demo-1",
+      customer_id: 1,
+      service_id: 1,
+      therapist_id: 2,
+      start_at: todayAt(10, 0),
+      end_at: todayAt(11, 0),
+      price: 950000,
+      status: "completed",
+      notes: "فشار ملایم و روغن اسطوخودوس",
+      referral: "اینستاگرام",
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 2,
+      slug: "2-demo-2",
+      customer_id: 2,
+      service_id: 3,
+      therapist_id: 3,
+      start_at: todayAt(12, 30),
+      end_at: todayAt(13, 30),
+      price: 1100000,
+      status: "scheduled",
+      notes: "تمرکز روی عضلات کمر و همسترینگ",
+      referral: "معرفی دوستان",
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 3,
+      slug: "3-demo-3",
+      customer_id: 3,
+      service_id: 2,
+      therapist_id: 2,
+      start_at: todayAt(15, 0),
+      end_at: todayAt(16, 15),
+      price: 1250000,
+      status: "scheduled",
+      notes: null,
+      referral: "گوگل",
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 4,
+      slug: "4-demo-4",
+      customer_id: 4,
+      service_id: 4,
+      therapist_id: 3,
+      start_at: todayAt(18, 0),
+      end_at: todayAt(18, 45),
+      price: 750000,
+      status: "scheduled",
+      notes: "جلسه دوم فیزیوتراپی و ماساژ",
+      referral: null,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: 5,
+      slug: "1-demo-1",
+      customer_id: 1,
+      service_id: 1,
+      therapist_id: 2,
+      start_at: todayAt(10, 0, 2),
+      end_at: todayAt(11, 0, 2),
+      price: 950000,
+      status: "scheduled",
+      notes: "جلسه بعدی پکیج",
+      referral: "اینستاگرام",
+      created_at: now,
+      updated_at: now,
+    },
+  ]
 
-    return
+  const appointment_services: AppointmentServiceLink[] = [
+    { appointment_id: 1, service_id: 1 },
+    { appointment_id: 2, service_id: 3 },
+    { appointment_id: 3, service_id: 2 },
+    { appointment_id: 4, service_id: 4 },
+    { appointment_id: 5, service_id: 1 },
+  ]
+
+  return {
+    therapists,
+    services,
+    customers,
+    appointments,
+    appointment_services,
+    sessions: [],
+    nextId: {
+      therapists: 4,
+      services: 5,
+      customers: 5,
+      appointments: 6,
+      sessions: 1,
+    },
   }
-
-  database
-    .prepare(
-      `INSERT INTO therapists (name, phone, password_hash, role)
-       VALUES (?, ?, ?, 'admin')`
-    )
-    .run(fullName, phone, passwordHash)
 }
 
-function migrateTherapistAuth(database: Database.Database) {
-  const therapistColumns = database
-    .prepare("PRAGMA table_info(therapists)")
-    .all() as { name: string }[]
-
-  if (!therapistColumns.some((column) => column.name === "password_hash")) {
-    database.exec("ALTER TABLE therapists ADD COLUMN password_hash TEXT")
+export function getDatabase(): MemoryDatabase {
+  if (!globalForDb.__massageMemoryDatabase) {
+    globalForDb.__massageMemoryDatabase = createSeededDatabase()
   }
 
-  const sessionColumns = database
-    .prepare("PRAGMA table_info(sessions)")
-    .all() as { name: string }[]
-
-  if (!sessionColumns.some((column) => column.name === "user_id")) {
-    return
-  }
-
-  // Sessions used to belong to the old `users` table. Authentication now
-  // happens against `therapists`, so existing sessions are invalidated.
-  database.exec(`
-    DROP TABLE sessions;
-
-    CREATE TABLE sessions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      token_hash TEXT NOT NULL UNIQUE,
-      therapist_id INTEGER NOT NULL,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-      FOREIGN KEY (therapist_id) REFERENCES therapists (id) ON DELETE CASCADE
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_sessions_token_hash
-      ON sessions (token_hash);
-
-    CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
-      ON sessions (expires_at);
-  `)
-}
-
-function migrateLegacyDatabase(database: Database.Database) {
-  const columns = database
-    .prepare("PRAGMA table_info(customers)")
-    .all() as { name: string }[]
-
-  if (columns.some((column) => column.name === "referral")) {
-    return
-  }
-
-  database.exec(`
-    ALTER TABLE customers ADD COLUMN referral TEXT;
-
-    UPDATE customers
-    SET referral = (
-      SELECT a.referral
-      FROM appointments a
-      WHERE a.customer_id = customers.id
-        AND a.referral IS NOT NULL
-        AND TRIM(a.referral) <> ''
-      ORDER BY a.start_at DESC
-      LIMIT 1
-    )
-    WHERE EXISTS (
-      SELECT 1
-      FROM appointments a
-      WHERE a.customer_id = customers.id
-        AND a.referral IS NOT NULL
-        AND TRIM(a.referral) <> ''
-    );
-  `)
+  return globalForDb.__massageMemoryDatabase
 }

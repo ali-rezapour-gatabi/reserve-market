@@ -154,7 +154,7 @@ export function DataTable<TData>({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5 w-full">
+    <div className="min-w-0 w-full space-y-4 sm:space-y-5">
       {(enableSearch || toolbar) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {enableSearch && (
@@ -166,10 +166,10 @@ export function DataTable<TData>({
               }}
               placeholder={searchPlaceholder}
               dir="rtl"
-              className="h-12 w-full max-w-md border border-border/70 bg-background px-3 text-sm transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full min-w-0 flex-1 border border-border/70 bg-background px-3 text-base transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 sm:max-w-md md:text-sm lg:h-12"
             />
           )}
-          {toolbar && <div className="flex items-center gap-2">{toolbar}</div>}
+          {toolbar && <div className="flex shrink-0 items-center gap-2">{toolbar}</div>}
         </div>
       )}
 
@@ -187,7 +187,7 @@ export function DataTable<TData>({
                 setSortKey(event.target.value || null);
               }}
               aria-label="مرتب‌سازی"
-              className="h-10 min-w-0 flex-1 rounded-lg border border-border/70 bg-background px-3 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 min-w-0 flex-1 rounded-lg border border-border/70 bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 md:text-sm"
             >
               <option value="">مرتب‌سازی پیش‌فرض</option>
               {columns
@@ -296,7 +296,7 @@ export function DataTable<TData>({
             )}
           </div>
 
-          <div className="hidden rounded-md border border-border/70 bg-card shadow-sm shadow-foreground/[0.02] md:block">
+          <div className="hidden overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm shadow-foreground/[0.02] md:block">
             <Table>
               <TableHeader>
                 <TableRow>

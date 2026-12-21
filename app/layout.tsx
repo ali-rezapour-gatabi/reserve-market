@@ -1,8 +1,14 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 
 import "./globals.css"
 import { DirectionProvider } from "@/components/ui/direction"
 import { ToastProvider } from "@/components/ui/toast"
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+}
 
 export const metadata: Metadata = {
   title: "اطلس ماساژ | آرامش، تخصص و تجربه‌ای متفاوت",

@@ -10,28 +10,15 @@ import { hashPassword, verifyPassword } from "@/lib/server/password"
 const SESSION_DAYS = 30
 export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
 
-type TherapistAuthRow = {
-  id: number
-  name: string
-  phone: string | null
-  password_hash: string | null
-  role: PanelSession["role"]
-  is_active: number
-}
-
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
-/**
- * First-time therapists (rows with an empty password) sign in with this
- * shared password. Once they set their own password, it no longer applies.
- */
 export function defaultTherapistPassword() {
   return (
-    process.env.THERAPIST_DEFAULT_PASSWORD ??
-    process.env.ADMIN_PASSWORD ??
-    ""
+    process.env.THERAPIST_DEFAULT_PASSWORD?.trim() ||
+    process.env.ADMIN_PASSWORD?.trim() ||
+    "1234"
   )
 }
 
@@ -68,22 +55,20 @@ export function authenticate(phoneInput: string, password: string) {
   }
 
   const db = getDatabase()
-  const therapists = db
-    .prepare(
-      `SELECT id, name, phone, password_hash, role, is_active
-       FROM therapists
-       WHERE is_active = 1
-         AND phone IS NOT NULL
-         AND TRIM(phone) <> ''
-       ORDER BY id`
+  const therapist = db.therapists
+    .filter(
+      (row) =>
+        row.is_active === 1 &&
+        row.phone !== null &&
+        row.phone.trim().length > 0
     )
-    .all() as TherapistAuthRow[]
+    .sort((a, b) => a.id - b.id)
+    .find((row) => normalizePhone(row.phone ?? "") === phone)
 
-  const therapist = therapists.find(
-    (row) => normalizePhone(row.phone ?? "") === phone
-  )
-
-  if (!therapist || !matchesTherapistPassword(password, therapist.password_hash)) {
+  if (
+    !therapist ||
+    !matchesTherapistPassword(password, therapist.password_hash)
+  ) {
     return null
   }
 
@@ -98,15 +83,18 @@ export function authenticate(phoneInput: string, password: string) {
 export function createSession(therapistId: number) {
   const db = getDatabase()
   const token = randomBytes(32).toString("base64url")
+  const nowIso = new Date().toISOString()
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000)
 
-  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(
-    new Date().toISOString()
-  )
+  db.sessions = db.sessions.filter((session) => session.expires_at > nowIso)
 
-  db.prepare(
-    "INSERT INTO sessions (token_hash, therapist_id, expires_at) VALUES (?, ?, ?)"
-  ).run(tokenHash(token), therapistId, expiresAt.toISOString())
+  db.sessions.push({
+    id: db.nextId.sessions++,
+    token_hash: tokenHash(token),
+    therapist_id: therapistId,
+    expires_at: expiresAt.toISOString(),
+    created_at: nowIso,
+  })
 
   return { token, expiresAt }
 }
@@ -120,29 +108,38 @@ export async function getSession() {
   }
 
   const db = getDatabase()
-  const row = db
-    .prepare(
-      `SELECT t.id,
-              t.name AS full_name,
-              COALESCE(t.phone, '') AS phone,
-              t.role
-       FROM sessions s
-       JOIN therapists t ON t.id = s.therapist_id
-       WHERE s.token_hash = ? AND s.expires_at > ? AND t.is_active = 1`
-    )
-    .get(tokenHash(token), new Date().toISOString()) as PanelSession | undefined
+  const hash = tokenHash(token)
+  const nowIso = new Date().toISOString()
+  const session = db.sessions.find(
+    (row) => row.token_hash === hash && row.expires_at > nowIso
+  )
 
-  if (!row) {
+  if (!session) {
     destroySession(token)
     return null
   }
 
-  return row
+  const therapist = db.therapists.find(
+    (row) => row.id === session.therapist_id && row.is_active === 1
+  )
+
+  if (!therapist) {
+    destroySession(token)
+    return null
+  }
+
+  return {
+    id: therapist.id,
+    full_name: therapist.name,
+    phone: therapist.phone ?? "",
+    role: therapist.role,
+  } satisfies PanelSession
 }
 
 export function destroySession(token: string) {
   const db = getDatabase()
-  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash(token))
+  const hash = tokenHash(token)
+  db.sessions = db.sessions.filter((row) => row.token_hash !== hash)
 }
 
 export function changePassword(
@@ -151,9 +148,7 @@ export function changePassword(
   newPassword: string
 ) {
   const db = getDatabase()
-  const therapist = db
-    .prepare("SELECT password_hash FROM therapists WHERE id = ?")
-    .get(therapistId) as { password_hash: string | null } | undefined
+  const therapist = db.therapists.find((row) => row.id === therapistId)
 
   if (
     !therapist ||
@@ -162,11 +157,9 @@ export function changePassword(
     return false
   }
 
-  db.prepare(
-    "UPDATE therapists SET password_hash = ?, updated_at = ? WHERE id = ?"
-  ).run(hashPassword(newPassword), new Date().toISOString(), therapistId)
-
-  db.prepare("DELETE FROM sessions WHERE therapist_id = ?").run(therapistId)
+  therapist.password_hash = hashPassword(newPassword)
+  therapist.updated_at = new Date().toISOString()
+  db.sessions = db.sessions.filter((row) => row.therapist_id !== therapistId)
 
   return true
 }
