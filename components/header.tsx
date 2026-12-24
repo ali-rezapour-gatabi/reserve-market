@@ -1,45 +1,48 @@
-"use client"
+"use client";
 
-import React, { useState } from "react"
+import Image from "next/image";
+import React, { useState } from "react";
 import {
   CalendarDays,
-  Leaf,
   LoaderCircle,
   LogOut,
   UserRound,
-} from "lucide-react"
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { formatNumericDate, toFaDigits } from "@/lib/jalali"
-import { weekdayName } from "@/lib/schedule"
-import { useLocalDay } from "@/lib/use-local-day"
+import { PWAInstallButton } from "@/components/install-pwa";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { formatNumericDate, toFaDigits } from "@/lib/jalali";
+import { weekdayName } from "@/lib/schedule";
+import { useLocalDay } from "@/lib/use-local-day";
+import logo from "@/public/logo.png";
 
 type HeaderUser = {
-  full_name: string
-  phone: string
-}
+  full_name: string;
+  phone: string;
+};
 
-const Header: React.FC<{ user: HeaderUser; loginPath: string }> = ({
-  user,
-  loginPath,
-}) => {
-  const today = useLocalDay()
-  const persianDate = `${weekdayName(today)}، ${formatNumericDate(today)}`
-  const [loading, setLoading] = useState(false)
+const Header: React.FC<{
+  user: HeaderUser;
+  loginPath: string;
+  canInstall?: boolean;
+}> = ({ user, loginPath, canInstall = false }) => {
+  const today = useLocalDay();
+  const persianDate = `${weekdayName(today)}، ${formatNumericDate(today)}`;
+  const [loading, setLoading] = useState(false);
 
   async function logout() {
-    setLoading(true)
+    setLoading(true);
 
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" })
-      const payload = (await response.json().catch(() => null)) as
-        | { redirectTo?: string }
-        | null
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const payload = (await response.json().catch(() => null)) as {
+        redirectTo?: string;
+      } | null;
 
-      window.location.assign(payload?.redirectTo ?? loginPath)
+      window.location.assign(payload?.redirectTo ?? loginPath);
     } catch {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
@@ -47,7 +50,13 @@ const Header: React.FC<{ user: HeaderUser; loginPath: string }> = ({
     <header className="sticky top-0 z-30 border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="flex min-h-14 items-center justify-between gap-2 px-3 sm:min-h-16 sm:gap-3 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          <Leaf className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <Image
+            src={logo}
+            alt=""
+            width={40}
+            height={40}
+            className="size-9 shrink-0 object-contain"
+          />
           <span className="truncate font-semibold text-foreground sm:font-medium">
             اطلس ماساژ
           </span>
@@ -67,6 +76,8 @@ const Header: React.FC<{ user: HeaderUser; loginPath: string }> = ({
             />
             <span className="whitespace-nowrap">{persianDate}</span>
           </div>
+
+          {canInstall ? <PWAInstallButton /> : null}
 
           <Separator
             orientation="vertical"
@@ -105,7 +116,7 @@ const Header: React.FC<{ user: HeaderUser; loginPath: string }> = ({
         </div>
       </div>
     </header>
-  )
-}
+  );
+};
 
-export default Header
+export default Header;

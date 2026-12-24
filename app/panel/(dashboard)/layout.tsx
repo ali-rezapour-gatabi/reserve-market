@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
@@ -5,12 +6,31 @@ import Header from "@/components/header"
 import { AppSidebar } from "@/components/app-sidebar"
 import { PanelBottomNav } from "@/components/panel-bottom-nav"
 import { SessionProvider } from "@/components/session-provider"
-import { panelBasePath } from "@/lib/panel"
+import { isPanelHost, panelBasePath } from "@/lib/panel"
 import { getSession } from "@/lib/server/auth"
 
-export const metadata = {
-  title: "پنل مدیریت | اطلس ماساژ",
-  description: "مدیریت نوبت‌ها، مشتریان، خدمات و متخصص‌های اطلس ماساژ",
+export async function generateMetadata(): Promise<Metadata> {
+  const host = (await headers()).get("host")
+  const panel = isPanelHost(host)
+
+  return {
+    title: "پنل مدیریت | اطلس ماساژ",
+    description: "مدیریت نوبت‌ها، مشتریان، خدمات و متخصص‌های اطلس ماساژ",
+    ...(panel
+      ? {
+          applicationName: "Atlas Panel",
+          manifest: "/manifest.webmanifest",
+          appleWebApp: {
+            capable: true,
+            statusBarStyle: "default",
+            title: "Atlas Panel",
+          },
+          icons: {
+            apple: "/icons/apple-touch-icon.png",
+          },
+        }
+      : {}),
+  }
 }
 
 export default async function AppLayout({
@@ -21,6 +41,7 @@ export default async function AppLayout({
   const session = await getSession()
   const host = (await headers()).get("host")
   const basePath = panelBasePath(host)
+  const canInstall = isPanelHost(host)
 
   if (!session) {
     redirect(`${basePath}/login`)
@@ -36,7 +57,11 @@ export default async function AppLayout({
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <Header user={session} loginPath={`${basePath}/login`} />
+            <Header
+              user={session}
+              loginPath={`${basePath}/login`}
+              canInstall={canInstall}
+            />
             <div className="w-full flex-1 px-3 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8 lg:pb-8">
               <div className="mx-auto w-full min-w-0 max-w-[1600px]">{children}</div>
             </div>

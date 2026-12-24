@@ -1,67 +1,94 @@
-"use client"
+"use client";
 
-import { useState, type FormEvent } from "react"
+import Image from "next/image";
+import { useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CircleAlert,
   Eye,
   EyeOff,
-  Leaf,
   LockKeyhole,
   ShieldCheck,
   Smartphone,
   Sparkles,
-} from "lucide-react"
+} from "lucide-react";
 
-import { PersianNumberInput } from "@/components/persian-number-input"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { site } from "@/lib/site"
+import { PWAInstallButton } from "@/components/install-pwa";
+import { PersianNumberInput } from "@/components/persian-number-input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { site } from "@/lib/site";
+import logo from "@/public/logo.png";
+import AltchaWidget from "./altcha-widget";
 
 type LoginResponse = {
-  ok?: boolean
-  error?: string
-  redirectTo?: string
-}
+  ok?: boolean;
+  error?: string;
+  redirectTo?: string;
+};
 
 export function LoginForm({
   mainUrl,
+  canInstall = false,
 }: {
-  mainUrl: string
+  mainUrl: string;
+  canInstall?: boolean;
 }) {
-  const [phone, setPhone] = useState("")
-  const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [altchaPayload, setAltchaPayload] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError("")
-    setLoading(true)
+    event.preventDefault();
+    setError("");
+
+    if (!altchaPayload) {
+      setError("لطفاً ابتدا تأیید امنیتی را انجام دهید.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, password }),
-      })
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          phone,
+          password,
+          altcha: altchaPayload,
+        }),
+      });
 
-      const payload = (await response.json().catch(() => null)) as
-        | LoginResponse
-        | null
+      const payload = (await response
+        .json()
+        .catch(() => null)) as LoginResponse | null;
 
       if (!response.ok) {
-        setError(payload?.error ?? "ورود ناموفق بود. دوباره تلاش کنید.")
-        setLoading(false)
-        return
+        setError(payload?.error ?? "ورود ناموفق بود. دوباره تلاش کنید.");
+
+        // Challenge قبلی دیگر استفاده نشود.
+        setAltchaPayload(null);
+        setCaptchaKey((key) => key + 1);
+
+        return;
       }
 
-      window.location.assign(payload?.redirectTo ?? "/")
+      window.location.assign(payload?.redirectTo ?? "/");
     } catch {
-      setError("ارتباط با سرور برقرار نشد. دوباره تلاش کنید.")
-      setLoading(false)
+      setError("ارتباط با سرور برقرار نشد. دوباره تلاش کنید.");
+
+      setAltchaPayload(null);
+      setCaptchaKey((key) => key + 1);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -74,9 +101,14 @@ export function LoginForm({
 
         <div className="relative">
           <div className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-2xl bg-primary-foreground/10">
-              <Leaf className="size-5" />
-            </span>
+            <Image
+              src={logo}
+              alt=""
+              width={56}
+              height={56}
+              priority
+              className="size-14 shrink-0 object-contain"
+            />
             <div>
               <p className="text-base font-semibold">{site.name}</p>
               <p className="text-[10px] tracking-[0.2em] text-primary-foreground/60">
@@ -96,8 +128,8 @@ export function LoginForm({
               با یک تجربه ساده و سریع.
             </h2>
             <p className="mt-4 text-sm leading-7 text-primary-foreground/70">
-              نوبت‌ها، مشتریان، خدمات و متخصص‌ها را از یک‌جا مدیریت کنید. همه‌چیز
-              آماده است تا روی مهم‌ترین کار تمرکز کنید.
+              نوبت‌ها، مشتریان، خدمات و متخصص‌ها را از یک‌جا مدیریت کنید.
+              همه‌چیز آماده است تا روی مهم‌ترین کار تمرکز کنید.
             </p>
           </div>
         </div>
@@ -122,18 +154,26 @@ export function LoginForm({
 
       <section className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md">
-          <a
-            href={mainUrl}
-            className="inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowRight className="size-4" />
-            بازگشت به وب‌سایت
-          </a>
+          <div className="flex items-center justify-between gap-3">
+            <a
+              href={mainUrl}
+              className="inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowRight className="size-4" />
+              بازگشت به وب‌سایت
+            </a>
+            {canInstall ? <PWAInstallButton /> : null}
+          </div>
 
           <div className="mt-8 flex items-center gap-3 lg:hidden">
-            <span className="flex size-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-              <Leaf className="size-5" />
-            </span>
+            <Image
+              src={logo}
+              alt=""
+              width={48}
+              height={48}
+              priority
+              className="size-12 shrink-0 object-contain"
+            />
             <div>
               <p className="text-sm font-semibold">{site.name}</p>
               <p className="text-[10px] tracking-[0.18em] text-muted-foreground">
@@ -151,8 +191,8 @@ export function LoginForm({
               ورود به پنل مدیریت
             </h1>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              با شماره همراه و رمز عبور خود وارد شوید. اگر حساب ندارید، با
-              مدیر مرکز تماس بگیرید.
+              با شماره همراه و رمز عبور خود وارد شوید. اگر حساب ندارید، با مدیر
+              مرکز تماس بگیرید.
             </p>
           </div>
 
@@ -223,10 +263,12 @@ export function LoginForm({
               </div>
             ) : null}
 
+            <AltchaWidget key={captchaKey} onPayloadChange={setAltchaPayload} />
+
             <Button
               type="submit"
               size="lg"
-              disabled={loading}
+              disabled={loading || !altchaPayload}
               className="h-12 w-full text-sm"
             >
               {loading ? "در حال ورود..." : "ورود به پنل"}
@@ -244,5 +286,5 @@ export function LoginForm({
         </div>
       </section>
     </main>
-  )
+  );
 }

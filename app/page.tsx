@@ -38,7 +38,7 @@ export default function HomePage() {
             <div className="pointer-events-none absolute -end-16 top-24 size-56 rounded-full bg-accent/20 blur-3xl" />
 
             <div className="relative">
-              <h1 className="mt-4 text-[2rem] font-semibold leading-[1.35] tracking-tight">
+              <h1 className="mt-4 text-[2rem] font-semibold leading-[1.35] tracking-tight text-center">
                 آرامش را به بدن و ذهن
                 <span className="relative mx-1 inline-block text-primary">
                   خود

@@ -11,10 +11,10 @@ export const site = {
   instagramHandle: "atlas.massage",
   instagramUrl: "https://instagram.com/atlas__massage",
   address: "سه راه فرهنگ بعد از بیمارستان یحیی نژاد نبش خورشید ۶",
-  addressShort: "تهران، سعادت‌آباد",
-  mapUrl: "https://maps.google.com/?q=35.7864,51.3721",
+  addressShort: "سه راه فرهنگ بعد از بیمارستان یحیی نژاد نبش خورشید ۶",
+  mapUrl: "https://maps.google.com/?q=36.54186059127259,52.67173832675905",
   mapEmbedUrl:
-    "https://www.openstreetmap.org/export/embed.html?bbox=51.3621%2C35.7794%2C51.3821%2C35.7934&layer=mapnik&marker=35.7864%2C51.3721",
+    "https://www.openstreetmap.org/export/embed.html?bbox=52.6617383%2C36.5318606%2C52.6817383%2C36.5518606&layer=mapnik&marker=36.54186059127259%2C52.67173832675905",
   hours: [
     { day: "شنبه تا چهارشنبه", time: "۱۰:۰۰ تا ۲۲:۰۰" },
     { day: "پنجشنبه", time: "۱۰:۰۰ تا ۲۰:۰۰" },

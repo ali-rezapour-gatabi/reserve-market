@@ -1,19 +1,20 @@
-"use client"
+"use client";
 
-import Link from "next/link"
-import { usePathname } from "next/navigation"
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   CalendarClock,
   ContactRound,
-  Leaf,
   Sparkles,
   UserRound,
   Users,
-} from "lucide-react"
+} from "lucide-react";
 
-import { useSession } from "@/components/session-provider"
-import { normalizePanelPathname } from "@/lib/panel"
-import { cn } from "@/lib/utils"
+import { useSession } from "@/components/session-provider";
+import { normalizePanelPathname } from "@/lib/panel";
+import { cn } from "@/lib/utils";
+import logo from "@/public/logo.png";
 
 const NAV_ITEMS = [
   {
@@ -41,32 +42,37 @@ const NAV_ITEMS = [
     label: "حساب کاربری",
     icon: UserRound,
   },
-]
+];
 
 export function AppSidebar({
   className,
   basePath = "",
 }: {
-  className?: string
-  basePath?: string
+  className?: string;
+  basePath?: string;
 }) {
-  const pathname = normalizePanelPathname(usePathname())
-  const session = useSession()
+  const pathname = normalizePanelPathname(usePathname());
+  const session = useSession();
   const items = NAV_ITEMS.filter(
-    (item) => item.href !== "/therapists" || session.role === "admin"
-  )
+    (item) => item.href !== "/therapists" || session.role === "admin",
+  );
 
   return (
     <aside
       className={cn(
         "hidden shrink-0 border-e border-border bg-card px-3 py-4 lg:block",
-        className
+        className,
       )}
     >
       <div className="mb-3 flex items-center gap-3 border-b border-border px-2 pb-4 pt-2">
-        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-          <Leaf className="size-5" aria-hidden="true" />
-        </span>
+        <Image
+          src={logo}
+          alt="لوگوی اطلس ماساژ"
+          width={48}
+          height={48}
+          priority
+          className="size-10 shrink-0 object-contain"
+        />
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold tracking-tight">
             اطلس ماساژ
@@ -82,10 +88,10 @@ export function AppSidebar({
           const isActive =
             item.href === "/"
               ? pathname === "/"
-              : pathname.startsWith(item.href)
-          const Icon = item.icon
+              : pathname.startsWith(item.href);
+          const Icon = item.icon;
           const href =
-            item.href === "/" ? basePath || "/" : `${basePath}${item.href}`
+            item.href === "/" ? basePath || "/" : `${basePath}${item.href}`;
 
           return (
             <Link
@@ -97,15 +103,15 @@ export function AppSidebar({
                 "focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                   ? "bg-primary/10 font-medium text-primary"
-                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
               )}
             >
               <Icon className="size-4.5 shrink-0" aria-hidden="true" />
               <span>{item.label}</span>
             </Link>
-          )
+          );
         })}
       </nav>
     </aside>
-  )
+  );
 }

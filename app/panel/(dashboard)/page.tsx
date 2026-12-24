@@ -695,15 +695,12 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="space-y-5 sm:space-y-6">
+      <div className="space-y-5 sm:space-y-6 pb-14 md:pb-0">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div className="space-y-1">
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
               {isToday ? "نوبت‌های امروز" : "نوبت‌های روز"}
             </h1>
-            <p className="text-xs text-muted-foreground tabular-nums sm:text-sm">
-              {weekdayName(selectedDay)}، {formatNumericDate(selectedDay)}
-            </p>
           </div>
 
           <div className="grid grid-cols-[auto_1fr] gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -724,7 +721,7 @@ export default function DashboardPage() {
               therapists={therapists}
               canChooseTherapist={isAdmin}
               onCreate={handleCreate}
-              triggerClassName="col-span-2 h-11 w-full sm:col-span-1 sm:h-9 sm:w-auto"
+              triggerClassName="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 h-12 rounded-full px-5 text-sm shadow-lg shadow-primary/25 lg:static lg:z-auto lg:h-9 lg:rounded-lg lg:px-3 lg:text-xs lg:shadow-none"
             />
           </div>
         </header>

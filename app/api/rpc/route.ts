@@ -47,12 +47,17 @@ export async function POST(request: Request) {
       )
     }
 
-    const body = (await request.json()) as {
-      action?: string
-      args?: unknown[]
-    }
+    const body = (await request.json().catch(() => null)) as {
+      action?: unknown
+      args?: unknown
+    } | null
 
-    if (!body.action || !(body.action in actions)) {
+    if (
+      !body ||
+      typeof body.action !== "string" ||
+      !(body.action in actions) ||
+      (body.args !== undefined && !Array.isArray(body.args))
+    ) {
       return Response.json(
         { error: "درخواست نامعتبر است." },
         { status: 400 }
@@ -68,6 +73,15 @@ export async function POST(request: Request) {
 
     return Response.json({ result })
   } catch (error) {
+    if (error instanceof Error && error.name === "SqliteError") {
+      console.error("Database error while handling RPC request:", error)
+
+      return Response.json(
+        { error: "خطای داخلی پایگاه داده رخ داد." },
+        { status: 500 }
+      )
+    }
+
     return Response.json(
       {
         error:

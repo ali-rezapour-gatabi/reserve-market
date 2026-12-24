@@ -213,3 +213,9 @@
     -webkit-text-size-adjust: 100%;
   }
 }
+
+.altcha-main {
+  .altcha-footer {
+    display: none;
+  }
+}

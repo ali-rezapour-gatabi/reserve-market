@@ -181,3 +181,116 @@ node scripts/migrate-panel-db.mjs /var/lib/massage/massage.db
 اگر `ADMIN_PHONE` تنظیم شده باشد و هنوز ادمینی وجود نداشته باشد، اولین ادمین هم
 در همین مرحله ساخته می‌شود. با تبدیل جدول `sessions`، همه نشست‌های قبلی خارج
 می‌شوند و باید دوباره وارد شوید.
+
+### پشتیبان‌گیری و بازیابی
+
+برای گرفتن نسخه پشتیبان امن حتی هنگام اجرای برنامه (با استفاده از SQLite online
+backup و شامل داده‌های WAL):
+
+```bash
+DATABASE_PATH=/var/lib/massage/massage.db node scripts/backup-db.mjs
+# یا با تعیین مسیر خروجی:
+DATABASE_PATH=/var/lib/massage/massage.db \
+  node scripts/backup-db.mjs /var/lib/massage/massage.db /var/lib/massage/backups/massage-$(date +%F).db
+```
+
+این اسکریپت باید از پوشه پروژه (جایی که `node_modules` نصب است) اجرا شود.
+
+برای بازیابی:
+
+1. برنامه را متوقف کنید.
+2. از فایل فعلی دیتابیس (و در صورت وجود `-wal` و `-shm`) یک کپی مطمئن بگیرید.
+3. فایل پشتیبان را روی مسیر `DATABASE_PATH` کپی کنید و فایل‌های
+   `massage.db-wal` و `massage.db-shm` را حذف کنید.
+4. مالکیت و مجوز فایل را برای کاربر اجرای برنامه تنظیم کنید:
+   `chown <app-user>:<app-group> massage.db && chmod 600 massage.db`.
+5. برنامه را اجرا کنید و ورود و داده‌ها را بررسی کنید.
+
+از کپی‌کردن مستقیم فایل `.db` در حالی که برنامه در حال اجراست (بدون backup API
+یا `sqlite3 .backup`) خودداری کنید.
+
+## استقرار روی UpWeb (Node.js)
+
+پیش‌نیازهای تأییدنشده که باید در UpWeb بررسی شوند:
+
+- Node.js نسخه 20.9 یا بالاتر (LTS 20/22 توصیه می‌شود).
+- دیسک پایدار (persistent volume) با دسترسی نوشتن برای کاربر اجرای برنامه.
+- پشتیبانی از ماژول نیتیو `better-sqlite3` (prebuilt یا امکان `npm rebuild` با
+  build tools). در صورت عدم پشتیبانی هاست، SQLite با `better-sqlite3` قابل
+  اجرا نیست.
+- اجرای تک‌نمونه‌ای (single instance) با دسترسی به همان فایل دیتابیس. اجرای چند
+  replica روی سرورهای جداگانه باعث جداشدن داده‌ها می‌شود.
+
+### متغیرهای محیطی production
+
+متغیرها را در پنل UpWeb (نه فقط در `.env.local`) تنظیم کنید:
+
+```bash
+NODE_ENV=production
+DATABASE_PATH=/home/<user>/data/massage.db   # مسیر مطلق و پایدار، خارج از build output و /tmp
+ADMIN_NAME="مدیر مرکز"
+ADMIN_PHONE=09116324832
+ADMIN_PASSWORD=<strong-password>
+THERAPIST_DEFAULT_PASSWORD=<default-password>
+PANEL_SUBDOMAIN=panel
+PANEL_URL=https://panel.example.com
+PANEL_HOSTS=panel.example.com
+PORT=3000
+HOSTNAME=0.0.0.0
+```
+
+مسیر `DATABASE_PATH` باید مطلق باشد؛ چون فایل `standalone/server.js` پوشه جاری
+را به محل خودش تغییر می‌دهد و مسیرهای نسبی ممکن است داخل پوشه استقرار (که با
+هر deploy بازنویسی می‌شود) قرار بگیرند. پوشه دیتابیس را با مجوز محدود بسازید:
+
+```bash
+mkdir -p /home/<user>/data
+chmod 700 /home/<user>/data
+# اگر فایل دیتابیس از قبل وجود دارد:
+chmod 600 /home/<user>/data/massage.db
+```
+
+### ساخت و استقرار
+
+```bash
+npm ci
+npm run build
+```
+
+خروجی standalone در `production/standalone` ساخته می‌شود (چون `distDir` برابر
+`production` است). فایل‌های استاتیک و `public` را در کنار آن قرار دهید:
+
+```bash
+cp -r production/static production/standalone/production/static
+cp -r public production/standalone/public
+```
+
+سپس پوشه `production/standalone` را در مسیر برنامه روی هاست قرار دهید و اجرا
+کنید:
+
+```bash
+NODE_ENV=production DATABASE_PATH=/home/<user>/data/massage.db \
+  HOSTNAME=0.0.0.0 PORT=3000 node server.js
+```
+
+نکات:
+
+- دیتابیس با WAL، `foreign_keys = ON`، `busy_timeout = 5000` و اتصال reusable
+  روی `globalThis` ساخته می‌شود. فایل دیتابیس و پوشه آن باید روی دیسک پایدار
+  باشند و هرگز در `/tmp` یا داخل `production/` قرار نگیرند.
+- برای بررسی سلامت پس از استقرار، `GET /` باید `200` برگرداند و ورود به پنل و
+  ثبت/خواندن یک نوبت آزمایش شود.
+- اگر خطای بارگذاری ماژول نیتیو `better-sqlite3` رخ داد، روی سرور build tools را
+  نصب و `npm rebuild better-sqlite3` را اجرا کنید (یا نسخه prebuilt مناسب
+  Node.js هاست را تأیید کنید).
+- محدودیت درخواست‌ها در `lib/server/rate-limit.ts` در حافظه هر نمونه است و برای
+  چند نمونه نیاز به لایه مشترک دارد.
+
+### محدودیت‌ها
+
+- قابلیت‌های UpWeb در این پروژه به‌صورت واقعی تست نشده‌اند؛ پشتیبانی Node.js،
+  دیسک پایدار و ماژول نیتیو باید پیش از استقرار تأیید شود.
+- `dexie` در `package.json` باقی مانده اما در هیچ‌جای کد استفاده نمی‌شود و هیچ
+  دیتابیس IndexedDB/Dexie برای مهاجرت وجود ندارد.
+- اگر دیتابیس قدیمی‌تری با ستون‌های قبل از نقش‌ها/مالکیت دارید، ابتدا از آن
+  پشتیبان بگیرید و سپس `scripts/migrate-panel-db.mjs` را اجرا کنید.

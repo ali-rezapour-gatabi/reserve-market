@@ -93,6 +93,10 @@ export function proxy(request: NextRequest) {
     }
   }
 
+  if (pathname === "/manifest.webmanifest") {
+    return NextResponse.next()
+  }
+
   if (pathname.startsWith("/api/")) {
     return NextResponse.next()
   }
