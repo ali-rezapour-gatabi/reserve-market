@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000 -H 0.0.0.0",
-    "build": "next build --webpack && mkdir -p production/standalone/.next/static && cp -a production/static/. production/standalone/.next/static/",
+    "build": "next build --webpack && rm -rf production/standalone/.next && mkdir -p production/standalone/production/static production/standalone/public && cp -a production/static/. production/standalone/production/static/ && cp -a public/. production/standalone/public/ && (test ! -f .env.local || cp .env.local production/standalone/.env.local)",
+    "start:standalone": "node --env-file-if-exists=production/standalone/.env.local production/standalone/server.js",
     "start": "next start",
     "lint": "eslint"
   },

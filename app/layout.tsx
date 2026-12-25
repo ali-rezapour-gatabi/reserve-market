@@ -15,10 +15,27 @@ export const metadata: Metadata = {
   title: "اطلس ماساژ | آرامش، تخصص و تجربه‌ای متفاوت",
   description:
     "مرکز تخصصی ماساژ در تهران؛ ماساژ درمانی، آرامش‌بخش و ورزشی با متخصص‌های حرفه‌ای.",
+
+  manifest: "/manifest.json",
+
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "اطلس ماساژ",
+  },
+
   icons: {
     icon: [
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      {
+        url: "/icons/icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        url: "/icons/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
     ],
     apple: [
       {

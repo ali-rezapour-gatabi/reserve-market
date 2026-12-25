@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-
 import { isPanelHost } from "@/lib/panel";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +23,7 @@ export async function GET() {
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#111827",
+
     icons: [
       {
         src: "/icons/icon-192.png",
@@ -34,6 +34,12 @@ export async function GET() {
       {
         src: "/icons/icon-512.png",
         sizes: "512x512",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
         type: "image/png",
         purpose: "any",
       },

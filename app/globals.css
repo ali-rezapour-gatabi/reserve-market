@@ -219,3 +219,9 @@
     display: none;
   }
 }
+
+input,
+textarea,
+select {
+  font-size: 16px !important;
+}

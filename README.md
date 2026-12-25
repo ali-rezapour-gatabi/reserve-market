@@ -258,19 +258,29 @@ npm run build
 ```
 
 خروجی standalone در `production/standalone` ساخته می‌شود (چون `distDir` برابر
-`production` است). فایل‌های استاتیک و `public` را در کنار آن قرار دهید:
+`production` است). اسکریپت `build` به‌صورت خودکار فایل‌های استاتیک را در
+`production/standalone/production/static`، محتوای `public` را در
+`production/standalone/public` و (در صورت وجود) `.env.local` را در کنار
+`server.js` کپی می‌کند.
+
+برای اجرای محلی خروجی standalone:
 
 ```bash
-cp -r production/static production/standalone/production/static
-cp -r public production/standalone/public
+npm run start:standalone
 ```
 
-سپس پوشه `production/standalone` را در مسیر برنامه روی هاست قرار دهید و اجرا
-کنید:
+برای استقرار روی هاست، پوشه `production/standalone` را در مسیر برنامه قرار
+دهید و اجرا کنید:
 
 ```bash
 NODE_ENV=production DATABASE_PATH=/home/<user>/data/massage.db \
   HOSTNAME=0.0.0.0 PORT=3000 node server.js
+```
+
+یا اگر فایل `.env.local` را کنار `server.js` قرار داده‌اید:
+
+```bash
+node --env-file-if-exists=.env.local server.js
 ```
 
 نکات:

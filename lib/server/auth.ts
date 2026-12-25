@@ -1,26 +1,26 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import { cookies } from "next/headers"
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
 
-import { SESSION_COOKIE } from "@/lib/panel"
-import { isValidPhone, normalizePhone } from "@/lib/phone"
-import type { PanelSession } from "@/lib/types"
-import { getDatabase } from "@/lib/server/db"
-import { hashPassword, verifyPassword } from "@/lib/server/password"
+import { SESSION_COOKIE } from "@/lib/panel";
+import { isValidPhone, normalizePhone } from "@/lib/phone";
+import type { PanelSession } from "@/lib/types";
+import { getDatabase } from "@/lib/server/db";
+import { hashPassword, verifyPassword } from "@/lib/server/password";
 
-const SESSION_DAYS = 30
-export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60
+const SESSION_DAYS = 30;
+export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60;
 
 type TherapistAuthRow = {
-  id: number
-  name: string
-  phone: string | null
-  password_hash: string | null
-  role: PanelSession["role"]
-  is_active: number
-}
+  id: number;
+  name: string;
+  phone: string | null;
+  password_hash: string | null;
+  role: PanelSession["role"];
+  is_active: number;
+};
 
 function tokenHash(token: string) {
-  return createHash("sha256").update(token).digest("hex")
+  return createHash("sha256").update(token).digest("hex");
 }
 
 export function defaultTherapistPassword() {
@@ -28,42 +28,39 @@ export function defaultTherapistPassword() {
     process.env.THERAPIST_DEFAULT_PASSWORD?.trim() ||
     process.env.ADMIN_PASSWORD?.trim() ||
     "1234"
-  )
+  );
 }
 
 function safeEqual(left: string, right: string) {
-  const leftBuffer = Buffer.from(left)
-  const rightBuffer = Buffer.from(right)
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
 
   return (
     leftBuffer.length === rightBuffer.length &&
     timingSafeEqual(leftBuffer, rightBuffer)
-  )
+  );
 }
 
-function matchesTherapistPassword(
-  password: string,
-  storedHash: string | null
-) {
-  const hash = storedHash?.trim() ?? ""
+function matchesTherapistPassword(password: string, storedHash: string | null) {
+  const hash = storedHash?.trim() ?? "";
 
   if (hash.length > 0) {
-    return verifyPassword(password, hash)
+    return verifyPassword(password, hash);
   }
 
-  const fallback = defaultTherapistPassword()
+  const fallback = defaultTherapistPassword();
 
-  return fallback.length > 0 && safeEqual(password, fallback)
+  return fallback.length > 0 && safeEqual(password, fallback);
 }
 
 export function authenticate(phoneInput: string, password: string) {
-  const phone = normalizePhone(phoneInput)
+  const phone = normalizePhone(phoneInput);
 
   if (!isValidPhone(phone)) {
-    return null
+    return null;
   }
 
-  const db = getDatabase()
+  const db = getDatabase();
   const therapists = db
     .prepare(
       `SELECT id, name, phone, password_hash, role, is_active
@@ -71,16 +68,19 @@ export function authenticate(phoneInput: string, password: string) {
        WHERE is_active = 1
          AND phone IS NOT NULL
          AND TRIM(phone) <> ''
-       ORDER BY id`
+       ORDER BY id`,
     )
-    .all() as TherapistAuthRow[]
+    .all() as TherapistAuthRow[];
 
   const therapist = therapists.find(
-    (row) => normalizePhone(row.phone ?? "") === phone
-  )
+    (row) => normalizePhone(row.phone ?? "") === phone,
+  );
 
-  if (!therapist || !matchesTherapistPassword(password, therapist.password_hash)) {
-    return null
+  if (
+    !therapist ||
+    !matchesTherapistPassword(password, therapist.password_hash)
+  ) {
+    return null;
   }
 
   return {
@@ -88,34 +88,34 @@ export function authenticate(phoneInput: string, password: string) {
     full_name: therapist.name,
     phone,
     role: therapist.role,
-  } satisfies PanelSession
+  } satisfies PanelSession;
 }
 
 export function createSession(therapistId: number) {
-  const db = getDatabase()
-  const token = randomBytes(32).toString("base64url")
-  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000)
+  const db = getDatabase();
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000);
 
   db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(
-    new Date().toISOString()
-  )
+    new Date().toISOString(),
+  );
 
   db.prepare(
-    "INSERT INTO sessions (token_hash, therapist_id, expires_at) VALUES (?, ?, ?)"
-  ).run(tokenHash(token), therapistId, expiresAt.toISOString())
+    "INSERT INTO sessions (token_hash, therapist_id, expires_at) VALUES (?, ?, ?)",
+  ).run(tokenHash(token), therapistId, expiresAt.toISOString());
 
-  return { token, expiresAt }
+  return { token, expiresAt };
 }
 
 export async function getSession() {
-  const store = await cookies()
-  const token = store.get(SESSION_COOKIE)?.value
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
 
   if (!token) {
-    return null
+    return null;
   }
 
-  const db = getDatabase()
+  const db = getDatabase();
   const row = db
     .prepare(
       `SELECT t.id,
@@ -124,45 +124,46 @@ export async function getSession() {
               t.role
        FROM sessions s
        JOIN therapists t ON t.id = s.therapist_id
-       WHERE s.token_hash = ? AND s.expires_at > ? AND t.is_active = 1`
+       WHERE s.token_hash = ? AND s.expires_at > ? AND t.is_active = 1`,
     )
-    .get(tokenHash(token), new Date().toISOString()) as PanelSession | undefined
+    .get(tokenHash(token), new Date().toISOString()) as
+    PanelSession | undefined;
 
   if (!row) {
-    destroySession(token)
-    return null
+    destroySession(token);
+    return null;
   }
 
-  return row
+  return row;
 }
 
 export function destroySession(token: string) {
-  const db = getDatabase()
-  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash(token))
+  const db = getDatabase();
+  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash(token));
 }
 
 export function changePassword(
   therapistId: number,
   currentPassword: string,
-  newPassword: string
+  newPassword: string,
 ) {
-  const db = getDatabase()
+  const db = getDatabase();
   const therapist = db
     .prepare("SELECT password_hash FROM therapists WHERE id = ?")
-    .get(therapistId) as { password_hash: string | null } | undefined
+    .get(therapistId) as { password_hash: string | null } | undefined;
 
   if (
     !therapist ||
     !matchesTherapistPassword(currentPassword, therapist.password_hash)
   ) {
-    return false
+    return false;
   }
 
   db.prepare(
-    "UPDATE therapists SET password_hash = ?, updated_at = ? WHERE id = ?"
-  ).run(hashPassword(newPassword), new Date().toISOString(), therapistId)
+    "UPDATE therapists SET password_hash = ?, updated_at = ? WHERE id = ?",
+  ).run(hashPassword(newPassword), new Date().toISOString(), therapistId);
 
-  db.prepare("DELETE FROM sessions WHERE therapist_id = ?").run(therapistId)
+  db.prepare("DELETE FROM sessions WHERE therapist_id = ?").run(therapistId);
 
-  return true
+  return true;
 }

@@ -147,7 +147,6 @@ db.exec(`
     ON sessions (expires_at);
 `);
 
-// Optional first-admin seed.
 const adminPhone = normalizePhone(process.env.ADMIN_PHONE ?? "");
 
 if (isValidPhone(adminPhone)) {
