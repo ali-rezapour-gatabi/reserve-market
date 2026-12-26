@@ -7,7 +7,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { site } from "@/lib/site";
 import logo from "@/public/logo.png";
 
-export function LandingHeader() {
+export function LandingHeader({
+  phoneHref,
+  mapUrl,
+  instagramUrl,
+}: {
+  phoneHref: string;
+  mapUrl: string;
+  instagramUrl: string;
+}) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/90 backdrop-blur-xl">
       <div className="flex h-16 items-center justify-between gap-3 px-4">
@@ -32,7 +40,7 @@ export function LandingHeader() {
 
         <div className="flex items-center gap-1.5">
           <a
-            href={site.mapUrl}
+            href={mapUrl}
             target="_blank"
             rel="noreferrer"
             className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-foreground"
@@ -41,7 +49,7 @@ export function LandingHeader() {
           </a>
 
           <a
-            href={site.instagramUrl}
+            href={instagramUrl}
             target="_blank"
             rel="noreferrer"
             aria-label="اینستاگرام اطلس ماساژ"
@@ -50,10 +58,9 @@ export function LandingHeader() {
             <InstagramIcon className="size-4" />
           </a>
           <a
-            href={site.phoneHref}
+            href={phoneHref}
             className={buttonVariants({
-              size: "sm",
-              className: "h-9 rounded-xl px-3",
+              className: "h-9 rounded-xl px-4",
             })}
           >
             <Phone className="size-3.5" />

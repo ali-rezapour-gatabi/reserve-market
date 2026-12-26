@@ -5,6 +5,8 @@ import type {
   Customer,
   CustomerInput,
   CustomerListRow,
+  LandingPageInput,
+  LandingPageSettings,
   NewBooking,
   Service,
   ServiceInput,
@@ -19,12 +21,16 @@ export type {
   Customer,
   CustomerInput,
   CustomerListRow,
+  LandingPageInput,
+  LandingPageService,
+  LandingPageSettings,
   NewBooking,
   Service,
   ServiceInput,
   SessionRange,
   Therapist,
   TherapistInput,
+  WorkingHour,
 } from "@/lib/types";
 
 async function rpc<T>(action: string, args: unknown[] = []): Promise<T> {
@@ -167,4 +173,32 @@ export function reopenDayAppointments(from: Date, to: Date) {
 
 export function deleteCustomer(id: number) {
   return rpc<CustomerListRow[]>("deleteCustomer", [id]);
+}
+
+export function getLandingPageSettings() {
+  return rpc<LandingPageSettings>("getLandingPageSettings");
+}
+
+export function saveLandingPageSettings(input: LandingPageInput) {
+  return rpc<LandingPageSettings>("saveLandingPageSettings", [input]);
+}
+
+export async function uploadLandingImage(file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch("/api/uploads", {
+    method: "POST",
+    body: formData,
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    filename?: string;
+    error?: string;
+  } | null;
+
+  if (!response.ok || !payload?.filename) {
+    throw new Error(payload?.error ?? "بارگذاری تصویر ناموفق بود.");
+  }
+
+  return payload.filename;
 }

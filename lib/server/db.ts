@@ -34,6 +34,30 @@ CREATE TABLE IF NOT EXISTS services (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS page_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  address TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  instagram TEXT NOT NULL DEFAULT '',
+  hours_json TEXT,
+  map_url TEXT NOT NULL DEFAULT '',
+  map_embed_url TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS landing_page_services (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  service_id INTEGER NOT NULL UNIQUE,
+  image_filename TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_landing_page_services_sort
+  ON landing_page_services (sort_order);
+
 CREATE TABLE IF NOT EXISTS therapists (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -104,7 +128,7 @@ type GlobalWithDatabase = typeof globalThis & {
 
 const globalForDatabase = globalThis as GlobalWithDatabase;
 
-function resolveDatabasePath() {
+export function resolveDatabasePath() {
   const configured = process.env.DATABASE_PATH?.trim();
 
   return configured
@@ -131,6 +155,7 @@ export function getDatabase() {
     migrateLegacyDatabase(database);
     migrateTherapistAuth(database);
     migrateMultiTenant(database);
+    migratePageSettings(database);
     seedAdminTherapist(database);
   } catch (error) {
     database.close();
@@ -178,6 +203,23 @@ function migrateMultiTenant(database: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_services_therapist
       ON services (therapist_id);
   `);
+}
+
+function migratePageSettings(database: Database.Database) {
+  const pageColumns = columnNames(database, "page_settings");
+  const additions: [string, string][] = [
+    ["phone", "phone TEXT NOT NULL DEFAULT ''"],
+    ["instagram", "instagram TEXT NOT NULL DEFAULT ''"],
+    ["hours_json", "hours_json TEXT"],
+    ["map_url", "map_url TEXT NOT NULL DEFAULT ''"],
+    ["map_embed_url", "map_embed_url TEXT NOT NULL DEFAULT ''"],
+  ];
+
+  for (const [column, definition] of additions) {
+    if (!pageColumns.includes(column)) {
+      database.exec(`ALTER TABLE page_settings ADD COLUMN ${definition}`);
+    }
+  }
 }
 
 function seedAdminTherapist(database: Database.Database) {

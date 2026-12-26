@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import {
   CalendarClock,
   ContactRound,
+  Globe,
   Sparkles,
   UserRound,
   Users,
@@ -19,14 +20,17 @@ const ITEMS = [
   { href: "/services", label: "سرویس‌ها", icon: Sparkles },
   { href: "/customers", label: "مشتریان", icon: ContactRound },
   { href: "/therapists", label: "متخصص‌ها", icon: Users },
+  { href: "/page-settings", label: "صفحه", icon: Globe },
   { href: "/account", label: "حساب", icon: UserRound },
 ]
+
+const ADMIN_ONLY = new Set(["/therapists", "/page-settings"])
 
 export function PanelBottomNav({ basePath = "" }: { basePath?: string }) {
   const pathname = normalizePanelPathname(usePathname())
   const session = useSession()
   const items = ITEMS.filter(
-    (item) => item.href !== "/therapists" || session.role === "admin"
+    (item) => !ADMIN_ONLY.has(item.href) || session.role === "admin"
   )
 
   return (

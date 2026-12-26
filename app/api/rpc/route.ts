@@ -32,6 +32,8 @@ const actions = {
   completeDayAppointments: repository.completeDayAppointments,
   reopenDayAppointments: repository.reopenDayAppointments,
   deleteCustomer: repository.deleteCustomer,
+  getLandingPageSettings: repository.getLandingPageSettings,
+  saveLandingPageSettings: repository.saveLandingPageSettings,
 }
 
 type ActionName = keyof typeof actions

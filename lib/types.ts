@@ -107,6 +107,68 @@ export type AppointmentEdit = {
   notes: string
 }
 
+export type LandingPageService = {
+  service_id: number
+  service_name: string
+  service_description: string | null
+  service_price: number
+  service_duration_minutes: number
+  image_filename: string | null
+  image_url: string | null
+  sort_order: number
+}
+
+export type WorkingHour = {
+  day: string
+  time: string
+}
+
+export type LandingPageSettings = {
+  address: string
+  phone: string
+  instagram: string
+  hours: WorkingHour[]
+  mapUrl: string
+  mapEmbedUrl: string
+  services: LandingPageService[]
+}
+
+export type LandingPageServiceInput = {
+  service_id: number
+  image_filename: string | null
+}
+
+export type LandingPageInput = {
+  address: string
+  phone: string
+  instagram: string
+  hours: WorkingHour[]
+  mapUrl: string
+  mapEmbedUrl: string
+  services: LandingPageServiceInput[]
+}
+
+export type LandingPageContentService = {
+  id: number
+  title: string
+  description: string
+  image_url: string | null
+  icon: string | null
+}
+
+export type LandingPageContent = {
+  address: string
+  phoneDisplay: string
+  phoneHref: string
+  mobileHref: string
+  instagramHandle: string
+  instagramUrl: string
+  hours: WorkingHour[]
+  mapUrl: string
+  mapEmbedUrl: string
+  services: LandingPageContentService[]
+}
+
 export type AppointmentRow = {
   id: number
   slug: string | null

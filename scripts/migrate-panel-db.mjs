@@ -145,7 +145,47 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
     ON sessions (expires_at);
+
+  CREATE TABLE IF NOT EXISTS page_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    instagram TEXT NOT NULL DEFAULT '',
+    hours_json TEXT,
+    map_url TEXT NOT NULL DEFAULT '',
+    map_embed_url TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS landing_page_services (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    service_id INTEGER NOT NULL UNIQUE,
+    image_filename TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_landing_page_services_sort
+    ON landing_page_services (sort_order);
 `);
+
+apply("page_settings.phone", () =>
+  addColumn("page_settings", "phone TEXT NOT NULL DEFAULT ''"),
+);
+apply("page_settings.instagram", () =>
+  addColumn("page_settings", "instagram TEXT NOT NULL DEFAULT ''"),
+);
+apply("page_settings.hours_json", () =>
+  addColumn("page_settings", "hours_json TEXT"),
+);
+apply("page_settings.map_url", () =>
+  addColumn("page_settings", "map_url TEXT NOT NULL DEFAULT ''"),
+);
+apply("page_settings.map_embed_url", () =>
+  addColumn("page_settings", "map_embed_url TEXT NOT NULL DEFAULT ''"),
+);
 
 const adminPhone = normalizePhone(process.env.ADMIN_PHONE ?? "");
 

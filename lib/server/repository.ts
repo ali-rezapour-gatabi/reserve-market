@@ -1,5 +1,20 @@
 import { getDatabase } from "@/lib/server/db";
+import { landingImageUrl } from "@/lib/server/landing";
+import {
+  defaultMapEmbedUrl,
+  defaultMapUrl,
+  normalizeHoursInput,
+  normalizeHttpUrl,
+  normalizeInstagramHandle,
+  resolvePageSettings,
+  type PageSettingsRow,
+} from "@/lib/server/page-settings";
 import { hashPassword } from "@/lib/server/password";
+import {
+  deleteUploadFile,
+  isManagedUploadName,
+  uploadExists,
+} from "@/lib/server/uploads";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { toEnDigits } from "@/lib/jalali";
 import type {
@@ -9,6 +24,9 @@ import type {
   Customer,
   CustomerInput,
   CustomerListRow,
+  LandingPageInput,
+  LandingPageService,
+  LandingPageSettings,
   NewBooking,
   PanelSession,
   PanelRole,
@@ -279,9 +297,215 @@ export async function deleteService(session: PanelSession, id: number) {
     );
   }
 
+  const landingImages = db
+    .prepare(
+      "SELECT image_filename FROM landing_page_services WHERE service_id = ?",
+    )
+    .all(id) as { image_filename: string | null }[];
+
   db.prepare("DELETE FROM services WHERE id = ?").run(id);
 
+  for (const item of landingImages) {
+    deleteUploadFile(item.image_filename);
+  }
+
   return listAllServices(session);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Landing page settings                                                      */
+/* -------------------------------------------------------------------------- */
+
+function landingPageServices() {
+  const db = getDatabase();
+
+  return (
+    db
+      .prepare(
+        `SELECT landing_page_services.service_id,
+                services.name AS service_name,
+                services.description AS service_description,
+                services.price AS service_price,
+                services.duration_minutes AS service_duration_minutes,
+                landing_page_services.image_filename,
+                landing_page_services.sort_order
+         FROM landing_page_services
+         INNER JOIN services ON services.id = landing_page_services.service_id
+         ORDER BY landing_page_services.sort_order, landing_page_services.id`,
+      )
+      .all() as Omit<LandingPageService, "image_url">[]
+  ).map((row) => ({
+    ...row,
+    image_url: landingImageUrl(row.image_filename),
+  }));
+}
+
+export async function getLandingPageSettings(
+  session: PanelSession,
+): Promise<LandingPageSettings> {
+  requireAdmin(session);
+  const db = getDatabase();
+  const settingsRow = db
+    .prepare(
+      `SELECT address, phone, instagram, hours_json, map_url, map_embed_url
+       FROM page_settings
+       WHERE id = 1`,
+    )
+    .get() as PageSettingsRow | undefined;
+  const settings = resolvePageSettings(settingsRow);
+
+  return {
+    ...settings,
+    services: landingPageServices(),
+  };
+}
+
+export async function saveLandingPageSettings(
+  session: PanelSession,
+  input: LandingPageInput,
+): Promise<LandingPageSettings> {
+  requireAdmin(session);
+  const db = getDatabase();
+  const address = String(input.address ?? "").trim();
+
+  if (!address) {
+    throw new Error("آدرس مرکز را وارد کنید.");
+  }
+
+  if (address.length > 500) {
+    throw new Error("آدرس مرکز نباید بیشتر از ۵۰۰ کاراکتر باشد.");
+  }
+
+  const phone = normalizePhone(String(input.phone ?? ""));
+
+  if (!isValidPhone(phone)) {
+    throw new Error("شماره همراه باید با ۰۹ شروع شده و ۱۱ رقم باشد.");
+  }
+
+  const instagram = normalizeInstagramHandle(String(input.instagram ?? ""));
+  const hours = normalizeHoursInput(input.hours);
+  const mapUrl =
+    normalizeHttpUrl(String(input.mapUrl ?? ""), "لینک موقعیت روی نقشه") ||
+    defaultMapUrl(address);
+  const mapEmbedUrl =
+    normalizeHttpUrl(
+      String(input.mapEmbedUrl ?? ""),
+      "لینک نمایش نقشه",
+    ) || defaultMapEmbedUrl(address);
+
+  if (!Array.isArray(input.services)) {
+    throw new Error("فهرست خدمات صفحه نامعتبر است.");
+  }
+
+  const serviceIds = new Set(
+    (db.prepare("SELECT id FROM services").all() as { id: number }[]).map(
+      (row) => row.id,
+    ),
+  );
+  const selectedIds = new Set<number>();
+  const items: { service_id: number; image_filename: string | null }[] = [];
+
+  for (const item of input.services) {
+    if (
+      !item ||
+      !Number.isSafeInteger(item.service_id) ||
+      !serviceIds.has(item.service_id)
+    ) {
+      throw new Error("یکی از خدمات انتخاب‌شده پیدا نشد.");
+    }
+
+    if (selectedIds.has(item.service_id)) {
+      throw new Error("هر خدمت را فقط یک بار می‌توانید انتخاب کنید.");
+    }
+
+    selectedIds.add(item.service_id);
+    const imageFilename =
+      typeof item.image_filename === "string" && item.image_filename.length > 0
+        ? item.image_filename
+        : null;
+
+    if (imageFilename) {
+      if (
+        !isManagedUploadName(imageFilename) ||
+        !uploadExists(imageFilename)
+      ) {
+        throw new Error(
+          "تصویر یکی از خدمات پیدا نشد؛ لطفاً تصویر را دوباره بارگذاری کنید.",
+        );
+      }
+    }
+
+    items.push({ service_id: item.service_id, image_filename: imageFilename });
+  }
+
+  const previousImages = (
+    db
+      .prepare(
+        "SELECT image_filename FROM landing_page_services WHERE image_filename IS NOT NULL",
+      )
+      .all() as { image_filename: string }[]
+  ).map((row) => row.image_filename);
+
+  const now = new Date().toISOString();
+  const save = db.transaction(() => {
+    db.prepare(
+      `INSERT INTO page_settings
+         (id, address, phone, instagram, hours_json, map_url, map_embed_url, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         address = excluded.address,
+         phone = excluded.phone,
+         instagram = excluded.instagram,
+         hours_json = excluded.hours_json,
+         map_url = excluded.map_url,
+         map_embed_url = excluded.map_embed_url,
+         updated_at = excluded.updated_at`,
+    ).run(
+      address,
+      phone,
+      instagram,
+      JSON.stringify(hours),
+      mapUrl,
+      mapEmbedUrl,
+      now,
+    );
+
+    db.prepare("DELETE FROM landing_page_services").run();
+
+    const insert = db.prepare(
+      `INSERT INTO landing_page_services
+         (service_id, image_filename, sort_order, updated_at)
+       VALUES (?, ?, ?, ?)`,
+    );
+
+    items.forEach((item, index) => {
+      insert.run(item.service_id, item.image_filename, index, now);
+    });
+  });
+
+  save.immediate();
+
+  const currentImages = new Set(
+    items
+      .map((item) => item.image_filename)
+      .filter((value): value is string => value !== null),
+  );
+
+  for (const filename of new Set(previousImages)) {
+    if (!currentImages.has(filename)) {
+      deleteUploadFile(filename);
+    }
+  }
+
+  return {
+    address,
+    phone,
+    instagram,
+    hours,
+    mapUrl,
+    mapEmbedUrl,
+    services: landingPageServices(),
+  };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   CalendarClock,
   ContactRound,
+  Globe,
   Sparkles,
   UserRound,
   Users,
@@ -38,11 +39,18 @@ const NAV_ITEMS = [
     icon: Users,
   },
   {
+    href: "/page-settings",
+    label: "مدیریت صفحه",
+    icon: Globe,
+  },
+  {
     href: "/account",
     label: "حساب کاربری",
     icon: UserRound,
   },
 ];
+
+const ADMIN_ONLY = new Set(["/therapists", "/page-settings"]);
 
 export function AppSidebar({
   className,
@@ -54,7 +62,7 @@ export function AppSidebar({
   const pathname = normalizePanelPathname(usePathname());
   const session = useSession();
   const items = NAV_ITEMS.filter(
-    (item) => item.href !== "/therapists" || session.role === "admin",
+    (item) => !ADMIN_ONLY.has(item.href) || session.role === "admin",
   );
 
   return (
